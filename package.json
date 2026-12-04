@@ -1,0 +1,10 @@
+{
+  "name": "agy-bridge",
+  "version": "0.1.0",
+  "description": "Run, resume, and inspect Antigravity CLI sessions from a coding coordinator.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "bin": { "agy-bridge": "./bin/agy-bridge.mjs" },
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/pisai00/agent-task-runner.git" }
+}

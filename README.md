@@ -1,55 +1,71 @@
-# Agent Task Runner
+# AGY Bridge
 
-A small, dependency-free Node.js runner and installable skill for handing bounded tasks to command-line agents. It does not require a particular agent vendor or CLI.
+Let Codex and other coding coordinators call the Antigravity (`agy`) CLI, follow its live progress, resume a conversation, and inspect a readable transcript.
 
-Configure each CLI with a JSON profile that maps standard placeholders to that tool's own arguments. The runner keeps prompts and process logs in a new run directory, records a JSON manifest, and checks prior process evidence before resuming a conversation.
+The coordinator owns the task and its prompt. AGY Bridge passes that prompt through as supplied; it does not write or rewrite prompts.
 
 ## Requirements
 
 - Node.js 20 or later
-- A command-line agent installed and authenticated
-
-## Install the skill
-
-Copy `skills/agent-runner` into the skill directory supported by your agent host. The included `SKILL.md` describes when and how to use the runner. The runner itself can also be used directly without installing the skill.
+- Antigravity CLI (`agy`) installed and authenticated
 
 ## Quick start
 
-```powershell
-$runner = "./skills/agent-runner/scripts/agent-runner.mjs"
-node $runner help
+Run a task from the project directory:
 
-node $runner run `
-  --profile "./profiles/command-template.example.json" `
+```powershell
+node .\bin\agy-bridge.mjs run `
   --cwd "D:/work/my-project" `
-  --prompt-file "D:/work/my-project/task-prompt.txt" `
-  --run-dir "D:/work/my-project/.agent-runs/2026-12-04-task-01"
+  --prompt-file "D:/work/my-project/task.txt"
 ```
 
-The example profile is a template, not a ready-to-run command. Copy it and replace the command and arguments with the syntax supported by your agent CLI.
+The bridge starts AGY in headless `stream-json` mode and writes a unique run folder under `.agy-runs/`. It shows response text and tool activity while saving the raw event stream, prompt, stdout, stderr, and manifest.
 
-Every `run` or `resume` requires a new, unused `--run-dir`. Do not reuse a run directory. Prompts and logs may contain private project data; keep run directories out of public repositories and configure `.gitignore` accordingly.
+## Inspect a conversation
 
-## Commands
+```powershell
+# Follow an active run from another terminal
+node .\bin\agy-bridge.mjs watch --run-dir "D:/work/my-project/.agy-runs/<run-id>" --follow
 
-| Command | Purpose |
-| --- | --- |
-| `run` | Start a task and write process evidence to a new run directory. |
-| `resume` | Continue a conversation using the profile's `resumeArgs`. |
-| `status` | Read the manifest and check whether the recorded process is alive. |
+# Read the saved transcript
+node .\bin\agy-bridge.mjs transcript --run-dir "D:/work/my-project/.agy-runs/<run-id>"
 
-See [`skills/agent-runner/references/runner.md`](skills/agent-runner/references/runner.md) for full options, outputs, and safety behavior.
+# Generate a local chat-style HTML transcript
+node .\bin\agy-bridge.mjs view --run-dir "D:/work/my-project/.agy-runs/<run-id>"
+```
 
-## Safety properties
+`view` writes `transcript.html` into the run folder and prints its path. Open it locally in a browser. The viewer includes prompt and response bubbles, collapsible tool details, subagent references, and the final run status.
 
-- Starts the configured program with argument arrays and `shell: false`.
-- Refuses to write into an existing run directory.
-- Prevents simultaneous resume writers for the same conversation.
-- Records process exit codes and timeouts; it does not interpret provider-specific event formats.
-- Blocks concurrent writers using a per-conversation lock.
-- Stores conversation locks locally under the user's home directory by default. Override with `--state-dir`.
+## Resume a conversation
 
-The runner records execution evidence; it does not independently judge the quality or correctness of the worker's changes. Review the actual work before accepting it.
+```powershell
+node .\bin\agy-bridge.mjs resume `
+  --cwd "D:/work/my-project" `
+  --from-run "D:/work/my-project/.agy-runs/<previous-run-id>" `
+  --prompt-file "D:/work/my-project/follow-up.txt"
+```
+
+The prior manifest supplies AGY's conversation ID. If the previous run did not complete cleanly, inspect it first; `--force` is available when you intentionally choose to continue.
+
+## Add the coordinator skill
+
+Copy [`skills/agy-coordinator`](skills/agy-coordinator) into the skill directory your coding coordinator supports. The skill documents the available commands, how to track a run, and how to retrieve an AGY transcript.
+
+## Reference commands
+
+```powershell
+agy -p "<prompt supplied by the coordinator>" --output-format stream-json
+agy -p "<follow-up supplied by the coordinator>" --conversation "<conversation-id>" --output-format stream-json
+agy --input-format stream-json --output-format stream-json
+```
+
+See [`docs/commands.md`](docs/commands.md) for more examples and details.
+
+## Local data and safety
+
+Run folders can contain prompts, source code excerpts, tool arguments, and command output. Keep `.agy-runs/` out of source control and treat transcripts as sensitive. AGY Bridge starts processes with argument arrays and `shell: false`, refuses to reuse a run folder, and blocks concurrent writers to a resumed conversation.
+
+The bridge reports process and AGY result status. A successful run does not prove the code changes are correct; the coordinator should inspect AGY's work.
 
 ## License
 
