@@ -19,7 +19,7 @@ node .\bin\agy-bridge.mjs run `
   --prompt-file "D:/work/my-project/task.txt"
 ```
 
-The bridge starts AGY in headless `stream-json` mode and writes a unique run folder under `.agy-runs/`. It shows response text and tool activity while saving the raw event stream, prompt, stdout, stderr, and manifest.
+The bridge starts AGY in headless `stream-json` mode and writes a unique run folder under `.agy-runs/`. On Windows, it automatically opens a native live conversation window; use `--no-window` for unattended runs. Closing the window does not stop AGY. It also shows response text and tool activity in the terminal while saving the raw event stream, prompt, stdout, stderr, and manifest.
 
 ## Inspect a conversation
 
@@ -30,11 +30,11 @@ node .\bin\agy-bridge.mjs watch --run-dir "D:/work/my-project/.agy-runs/<run-id>
 # Read the saved transcript
 node .\bin\agy-bridge.mjs transcript --run-dir "D:/work/my-project/.agy-runs/<run-id>"
 
-# Generate a local chat-style HTML transcript
+# Open the native Windows conversation window
 node .\bin\agy-bridge.mjs view --run-dir "D:/work/my-project/.agy-runs/<run-id>"
 ```
 
-`view` writes `transcript.html` into the run folder and prints its path. Open it locally in a browser. The viewer includes prompt and response bubbles, collapsible tool details, subagent references, and the final run status.
+`view` opens an independent PowerShell/WPF window on Windows, with live refresh, selectable conversation text, expandable tool details, and follow scrolling. Windows PowerShell 5.1 with WPF is required. Use `view --html --run-dir <run-dir>` to export `transcript.html`; HTML export is also the default on other platforms. Window diagnostics are saved to `viewer.log` in the run directory.
 
 ## Resume a conversation
 

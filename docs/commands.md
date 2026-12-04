@@ -9,6 +9,8 @@ agy-bridge run --cwd /path/to/project --prompt-file task.txt
 agy-bridge run --cwd /path/to/project --prompt "<task supplied by coordinator>"
 ```
 
+On Windows, `run` and `resume` automatically open a native WPF conversation window. Add `--no-window` to disable this for unattended use. The window refreshes while AGY runs; closing it does not terminate AGY.
+
 Every invocation creates a fresh directory under `<cwd>/.agy-runs/`. The run directory contains:
 
 | File | Contents |
@@ -41,7 +43,11 @@ agy-bridge transcript --run-dir /path/to/project/.agy-runs/<run-id>
 agy-bridge view --run-dir /path/to/project/.agy-runs/<run-id>
 ```
 
-`view` creates a self-contained local HTML page. Open the printed path in a browser. The page displays the prompt, AGY responses, tool activity, subagent references, and result status. Tool detail cards can be collapsed.
+`view` opens the native Windows viewer and returns immediately. It displays the prompt, AGY responses, expandable event/tool details, status, and stderr diagnostics, and follows new events automatically. Windows PowerShell 5.1/WPF is required. Inspect `viewer.log` if a window fails to appear. Use `view --html --run-dir <run-dir>` to export a self-contained HTML page instead. On non-Windows systems, `view` defaults to HTML export.
+
+Each run captures the events emitted by AGY for that invocation. A resumed run does not necessarily replay earlier turns; retain earlier run directories to inspect them. The readable views summarize these events; `events.ndjson` preserves their complete payloads. Content not emitted by AGY is not available through the bridge.
+
+The native viewer renders AGY replies as Markdown (headings, emphasis, lists, code blocks, quotes, and basic tables). Expand **Markdown source** to inspect the original text. Tool details and coordinator prompts remain literal text. Web links open only when clicked; local file links display their target without launching files. This is a lightweight Markdown subset, not a full CommonMark renderer; HTML and images are not executed or loaded.
 
 ## Resume a conversation
 

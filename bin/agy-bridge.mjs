@@ -10,6 +10,7 @@ import path from 'node:path';
 import os from 'node:os';
 import process from 'node:process';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 
 const DEFAULT_STATE_DIR = path.join(os.homedir(), '.agy-bridge');
@@ -28,7 +29,7 @@ function parseArgs(argv) {
       const value = rest[++i];
       if (!value || value.startsWith('--')) throw new Error(`Expected a value after ${arg}.`);
       flags.values[arg] = value;
-    } else if (arg === '--follow' || arg === '--force') flags.values[arg] = true;
+    } else if (['--follow', '--force', '--html', '--no-window'].includes(arg)) flags.values[arg] = true;
     else throw new Error(`Unknown option: ${arg}`);
   }
   return flags;
@@ -194,6 +195,7 @@ function emitEvent(line, files, manifest) {
   }
   files.events.write(`${JSON.stringify(event)}\n`);
   renderEvent(event, manifest);
+  if (event?.event === 'init' || event?.event === 'result') writeManifest(manifest.runDir, manifest);
 }
 
 async function execute(flags, mode) {
@@ -249,6 +251,9 @@ async function execute(flags, mode) {
     logPaths: { prompt: 'prompt.txt', events: 'events.ndjson', stdout: 'stdout.log', stderr: 'stderr.log' }
   };
   writeManifest(runDir, manifest);
+  if (process.platform === 'win32' && !v['--no-window']) {
+    await openWindow(runDir).catch(error => console.error(`[viewer] ${error.message}`));
+  }
   if (process.stdout.isTTY) process.stdout.write(`[AGY bridge] ${mode} ${runId}\n`);
 
   const agyPath = v['--agy'] || 'agy';
@@ -350,7 +355,7 @@ function printEvent(event) {
   }
   if (event.event !== 'step_update') return;
   const step = event.step_update || {};
-  if (step.step_type === 'user_input') process.stdout.write('\n[coordinator prompt]\n');
+  if (step.step_type === 'user_input') process.stdout.write('\n[AGY user-input event]\n');
   if (step.step_type === 'agent_response' && step.text_delta) process.stdout.write(step.text_delta);
   if (step.step_type === 'tool') {
     const tool = step.tool_info || {};
@@ -377,6 +382,36 @@ function printTranscript(flags) {
   for (const event of loadEvents(runDir)) printEvent(event);
 }
 
+async function openWindow(runDir) {
+  const script = fileURLToPath(new URL('./viewer.ps1', import.meta.url));
+  const executable = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  // Start-Process creates the desktop viewer independently of Node's detached
+  // console process. Encode fixed launcher code and quote all path values as data.
+  const psLiteral = value => `'${value.replace(/'/g, "''")}'`;
+  const windowsArg = value => `"${value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
+  const argumentsText = ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', script, '-RunDir', runDir].map(windowsArg).join(' ');
+  const launcher = `$ErrorActionPreference='Stop'; $viewer = Start-Process -FilePath ${psLiteral(executable)} -ArgumentList ${psLiteral(argumentsText)} -WindowStyle Hidden -PassThru; $viewer.Id`;
+  const encoded = Buffer.from(launcher, 'utf16le').toString('base64');
+  const pidText = await new Promise((resolve, reject) => {
+    const child = spawn(executable, ['-NoProfile', '-EncodedCommand', encoded], {
+      windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe']
+    });
+    let output = '', errors = '';
+    child.stdout.on('data', chunk => { output += chunk; });
+    child.stderr.on('data', chunk => { errors += chunk; });
+    child.once('error', reject);
+    child.once('close', code => code === 0 ? resolve(output.trim()) : reject(new Error(`Viewer launcher failed (${code}): ${errors}`)));
+  });
+  console.log(`[viewer] Started native window process ${pidText}; diagnostics: ${path.join(runDir, 'viewer.log')}`);
+}
+
+function view(flags) {
+  const runDir = absoluteDirectory(required(flags, '--run-dir'), '--run-dir');
+  readJson(path.join(runDir, 'manifest.json'), 'manifest');
+  if (process.platform === 'win32' && !flags.values['--html']) return openWindow(runDir);
+  return renderHtml(flags);
+}
+
 function renderHtml(flags) {
   const runDir = absoluteDirectory(required(flags, '--run-dir'), '--run-dir');
   const manifest = readJson(path.join(runDir, 'manifest.json'), 'manifest');
@@ -389,7 +424,7 @@ function renderHtml(flags) {
 <style>
 :root{color-scheme:light dark;font:15px/1.55 system-ui,sans-serif}body{margin:0;background:#10131a;color:#e7eaf0}main{max-width:920px;margin:auto;padding:28px 18px 64px}h1{font-size:1.35rem}.meta{color:#aab2c0;font-size:.9rem;margin-bottom:24px}.bubble{white-space:pre-wrap;border:1px solid #343b49;border-radius:14px;padding:14px 16px;margin:12px 0;background:#191e28;overflow-wrap:anywhere}.user{background:#202c3d;margin-left:9%}.agent{margin-right:9%}.tool{font-family:ui-monospace,monospace;font-size:.88rem}.label{color:#a9b8d0;font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px}.result{border-left:4px solid #62c899}.error{border-left:4px solid #ef7777}details{margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere}.toolbar{position:sticky;top:0;background:#10131a;padding:8px 0}button{padding:7px 10px;border-radius:8px;border:1px solid #596173;background:#202634;color:inherit;cursor:pointer}
 </style></head><body><main><div class="toolbar"><button id="toggle">Collapse tool details</button></div><h1 id="title"></h1><div class="meta" id="meta"></div><section id="thread"></section></main>
-<script>const data=${data};const esc=(s)=>String(s??'');document.title='AGY conversation '+data.manifest.runId;document.getElementById('title').textContent='AGY conversation';document.getElementById('meta').textContent=[data.manifest.status,data.manifest.cwd,data.manifest.conversationId?'Conversation '+data.manifest.conversationId:''].filter(Boolean).join(' · ');const thread=document.getElementById('thread');function card(label,text,kind='bubble'){const box=document.createElement('article');box.className='bubble '+kind;const head=document.createElement('div');head.className='label';head.textContent=label;const body=document.createElement('div');body.textContent=esc(text);box.append(head,body);thread.append(box);return box;}card('Coordinator prompt',data.prompt,'bubble user');const responses=new Map();for(const event of data.events){if(event.event==='step_update'){const s=event.step_update||{};if(s.step_type==='agent_response'&&s.text_delta){const key=s.step_index;let el=responses.get(key);if(!el){el=card('AGY', '', 'bubble agent');responses.set(key,el);}el.lastChild.textContent+=s.text_delta;}else if(s.step_type==='tool'){const t=s.tool_info||{};const body=[t.name||s.tool_name||'Tool',t.parameters?JSON.stringify(t.parameters,null,2):'',t.output?'Output:\\n'+t.output:'',t.error?'Error: '+(t.error.message||JSON.stringify(t.error)):''].filter(Boolean).join('\\n\\n');const el=card('Tool · '+(s.state||'update'),body,'bubble tool'+(t.error?' error':''));el.dataset.tool='true';const details=document.createElement('details');details.open=false;const summary=document.createElement('summary');summary.textContent='Show details';const pre=document.createElement('pre');pre.textContent=body;details.append(summary,pre);el.replaceChildren(summary,details);}if(s.subagent_info?.subagents){for(const a of s.subagent_info.subagents)card('Subagent · '+(a.role||a.type_name||'agent'),[a.conversation_id,a.log_uri].filter(Boolean).join('\\n'),'bubble tool');}}}else if(event.event==='result'){card('Result · '+(event.result?.status||'unknown'),[event.result?.error?.message].filter(Boolean).join(' '),'bubble result');}}let shown=true;document.getElementById('toggle').onclick=()=>{shown=!shown;document.querySelectorAll('[data-tool="true"]').forEach(x=>x.style.display=shown?'':'none');};</script></body></html>`;
+<script>const data=${data};const esc=(s)=>String(s??'');document.title='AGY conversation '+data.manifest.runId;document.getElementById('title').textContent='AGY conversation';document.getElementById('meta').textContent=[data.manifest.status,data.manifest.cwd,data.manifest.conversationId?'Conversation '+data.manifest.conversationId:''].filter(Boolean).join(' · ');const thread=document.getElementById('thread');function card(label,text,kind='bubble'){const box=document.createElement('article');box.className='bubble '+kind;const head=document.createElement('div');head.className='label';head.textContent=label;const body=document.createElement('div');body.textContent=esc(text);box.append(head,body);thread.append(box);return box;}card('Coordinator prompt',data.prompt,'bubble user');const responses=new Map();for(const event of data.events){if(event.event==='step_update'){const s=event.step_update||{};if(s.step_type==='agent_response'&&s.text_delta){const key=s.step_index;let el=responses.get(key);if(!el){el=card('AGY', '', 'bubble agent');responses.set(key,el);}el.lastChild.textContent+=s.text_delta;}else if(s.step_type==='tool'){const t=s.tool_info||{};const body=[t.name||s.tool_name||'Tool',t.parameters?JSON.stringify(t.parameters,null,2):'',t.output?'Output:\\n'+t.output:'',t.error?'Error: '+(t.error.message||JSON.stringify(t.error)):''].filter(Boolean).join('\\n\\n');const el=card('Tool · '+(s.state||'update'),body,'bubble tool'+(t.error?' error':''));el.dataset.tool='true';const details=document.createElement('details');details.open=false;const summary=document.createElement('summary');summary.textContent='Show details';const pre=document.createElement('pre');pre.textContent=body;details.append(summary,pre);el.replaceChildren(el.firstChild,details);}if(s.subagent_info?.subagents){for(const a of s.subagent_info.subagents)card('Subagent · '+(a.role||a.type_name||'agent'),[a.conversation_id,a.log_uri].filter(Boolean).join('\\n'),'bubble tool');}}else if(event.event==='result'){card('Result · '+(event.result?.status||'unknown'),[event.result?.error?.message].filter(Boolean).join(' '),'bubble result');}}let shown=true;document.getElementById('toggle').onclick=()=>{shown=!shown;document.querySelectorAll('[data-tool="true"]').forEach(x=>x.style.display=shown?'':'none');};</script></body></html>`;
   const output = path.join(runDir, 'transcript.html');
   fs.writeFileSync(output, html, { flag: 'w' });
   console.log(output);
@@ -446,7 +481,7 @@ function status(flags) {
 }
 
 function help() {
-  console.log(`AGY Bridge — let a coordinator call and inspect Antigravity CLI\n\nCommands:\n  run         Start one AGY headless turn and save its event stream\n  resume      Continue an AGY conversation by ID or from a prior run\n  status      Read run status and check whether its process is alive\n  watch       Read a transcript; add --follow to follow a live run\n  transcript  Print the saved conversation in readable form\n  view        Generate a local HTML conversation viewer\n\nRun/resume options:\n  --cwd <dir>                 Project directory (default: current directory)\n  --prompt <text>             Pass the coordinator's prompt unchanged\n  --prompt-file <file>        Read the coordinator's prompt from a file\n  --run-dir <new-dir>         Choose a new run directory (default: .agy-runs/<run-id>)\n  --model <id> --agent <id> --effort <level> --mode <mode>\n  --conversation <id>         Resume this AGY conversation ID\n  --from-run <dir>            Resume the conversation recorded in a previous run\n  --timeout <duration>        Stop the local process after 30s, 5m, or 1h\n  --print-timeout <duration>  Pass AGY's own print timeout\n  --agy <path>                AGY executable (default: agy)\n\nInspection options:\n  --run-dir <dir>             Run directory created by run/resume\n  --follow                    Continue watching while a run is active\n\nThe bridge does not generate or rewrite task prompts. It stores prompts and AGY event logs locally; treat run directories as sensitive.`);
+  console.log(`AGY Bridge — let a coordinator call and inspect Antigravity CLI\n\nCommands:\n  run         Start one AGY headless turn and save its event stream\n  resume      Continue an AGY conversation by ID or from a prior run\n  status      Read run status and check whether its process is alive\n  watch       Read a transcript; add --follow to follow a live run\n  transcript  Print the saved conversation in readable form\n  view        Open a native Windows window (HTML export elsewhere)\n\nRun/resume options:\n  --cwd <dir>                 Project directory (default: current directory)\n  --prompt <text>             Pass the coordinator's prompt unchanged\n  --prompt-file <file>        Read the coordinator's prompt from a file\n  --run-dir <new-dir>         Choose a new run directory (default: .agy-runs/<run-id>)\n  --model <id> --agent <id> --effort <level> --mode <mode>\n  --conversation <id>         Resume this AGY conversation ID\n  --from-run <dir>            Resume the conversation recorded in a previous run\n  --timeout <duration>        Stop the local process after 30s, 5m, or 1h\n  --print-timeout <duration>  Pass AGY's own print timeout\n  --agy <path>                AGY executable (default: agy)\n\nInspection options:\n  --run-dir <dir>             Run directory created by run/resume\n  --no-window                 Disable automatic Windows viewer for run/resume\n  --html                      Export HTML instead of opening a window (view)\n  --follow                    Continue watching while a run is active\n\nThe bridge does not generate or rewrite task prompts. It stores prompts and AGY event logs locally; treat run directories as sensitive.`);
 }
 
 async function main() {
@@ -458,7 +493,7 @@ async function main() {
     case 'status': return status(flags);
     case 'watch': return watch(flags);
     case 'transcript': return printTranscript(flags);
-    case 'view': return renderHtml(flags);
+    case 'view': return view(flags);
     default: throw new Error(`Unknown command "${flags.command}". Run "agy-bridge help".`);
   }
 }

@@ -22,7 +22,7 @@ Start a task with the coordinator's task content:
 agy-bridge run --cwd <project-dir> --prompt-file <task-file>
 ```
 
-The command prints live AGY response text and tool activity, then reports the run directory and conversation ID. Preserve the run directory for follow-up and review.
+On Windows, the command automatically opens a native live conversation window; use `--no-window` for unattended runs. Closing the window does not stop AGY. The command prints live AGY response text and tool activity, then reports the run directory and conversation ID. Preserve the run directory for follow-up and review.
 
 To inspect or follow a run:
 
@@ -33,7 +33,7 @@ agy-bridge transcript --run-dir <run-dir>
 agy-bridge view --run-dir <run-dir>
 ```
 
-Open the HTML path printed by `view` to inspect the chat-style conversation and expandable tool details.
+`view` opens a native Windows window with live conversation updates and expandable tool details. Use `view --html --run-dir <run-dir>` to export HTML instead; other platforms default to HTML export.
 
 ## Continue an AGY conversation
 
