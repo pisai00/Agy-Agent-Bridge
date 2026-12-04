@@ -1,5 +1,14 @@
-# AGY prompts and execution evidence may contain private data.
+# Local agent prompts and execution evidence may contain private data.
 .agy-runs/
+.agent-runs/
+agent-runs/
+run-*/
+events.ndjson
+stdout.log
+stderr.log
+viewer.log
+manifest.json
+prompt.txt
 
 # Node/editor/OS files
 node_modules/
