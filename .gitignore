@@ -1,0 +1,13 @@
+# Local agent prompts and execution evidence may contain private data.
+.agent-runs/
+agent-runs/
+run-*/
+events.ndjson
+stderr.log
+manifest.json
+prompt.txt
+
+# Node/editor/OS files
+node_modules/
+.DS_Store
+Thumbs.db
