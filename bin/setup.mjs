@@ -192,16 +192,39 @@ function collectRuntimePlan(installDir, skillsDir) {
     if (!skillExists) continue;
 
     const skillContent = readVerifiedSourceFile(relSkillFile);
+    // Keep each installed skill self-contained, including nested references.
+    const references = [];
+    const collectReferences = (relativeDir) => {
+      const sourceDir = path.join(SOURCE_ROOT, relativeDir);
+      const stat = fs.lstatSync(sourceDir);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error(`Invalid skill reference directory: ${sourceDir}`);
+      for (const entry of fs.readdirSync(sourceDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+        const relativeFile = path.join(relativeDir, entry.name);
+        if (entry.isDirectory()) collectReferences(relativeFile);
+        else references.push({
+          relative: path.relative(path.join('skills', skillName), relativeFile),
+          content: readVerifiedSourceFile(relativeFile)
+        });
+      }
+    };
+    const referenceDir = path.join('skills', skillName, 'references');
+    // lstat also detects dangling symlinks instead of silently skipping them.
+    let hasReferences = true;
+    try { fs.lstatSync(path.join(SOURCE_ROOT, referenceDir)); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; hasReferences = false; }
+    if (hasReferences) collectReferences(referenceDir);
     const bundledRoot = path.join(installDir, 'skills', skillName);
     bundledSkillPaths.push(bundledRoot);
     addEntry(path.join(bundledRoot, 'SKILL.md'), skillContent);
     addEntry(path.join(bundledRoot, 'scripts', 'agy-bridge.mjs'), launcherBuffer);
+    for (const reference of references) addEntry(path.join(bundledRoot, reference.relative), reference.content);
 
     if (skillsDir) {
       const hostRoot = path.join(skillsDir, skillName);
       skillPaths.push(hostRoot);
       addEntry(path.join(hostRoot, 'SKILL.md'), skillContent);
       addEntry(path.join(hostRoot, 'scripts', 'agy-bridge.mjs'), launcherBuffer);
+      for (const reference of references) addEntry(path.join(hostRoot, reference.relative), reference.content);
     }
   }
 

@@ -233,6 +233,7 @@ async function execute(flags, mode) {
     command: v['--agy'] || 'agy',
     cwd,
     runDir,
+    stateDir,
     priorRunDir,
     conversationId,
     requestedModel,

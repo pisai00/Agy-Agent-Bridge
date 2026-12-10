@@ -1,122 +1,61 @@
 # AGY Bridge
 
-Let Codex and other coding coordinators call the Antigravity (`agy`) CLI, follow its live progress, resume a conversation, and inspect a readable transcript.
+Let Codex and other coding coordinators call the Antigravity (`agy`) CLI, follow its progress, resume conversations, and inspect responses and tool activity.
 
-The coordinator owns the task and its prompt. AGY Bridge passes that prompt through as supplied; it does not write or rewrite prompts.
+The coordinator owns the task and its prompt. AGY Bridge passes that prompt through unchanged.
 
-## Requirements
+## Install with your AI
 
-- Node.js 20 or later
-- Antigravity CLI (`agy`) installed and authenticated
+Copy this message to your AI:
 
-## Quick start
+> Please read this project's installation instructions, install it, and verify it works: https://github.com/pisai00/Agy-Agent-Bridge
 
-### Ask your coordinator to set it up
+Your AI needs local terminal and file access. It can follow the [setup skill](skills/agy-setup/SKILL.md) to check prerequisites, install the bridge and skills, and verify a real AGY response. Login or permission prompts may need your interaction; live verification may consume AGY quota.
 
-Give an AI coding coordinator with local terminal and file access the following message. A chat-only AI can explain the steps, but cannot install software on your computer.
+Requirements: Node.js 20+ and an installed, authenticated AGY CLI. Your AI can help you check and prepare these prerequisites.
 
-**Copy and send to your AI:**
+## What you can ask your AI to do
 
-```text
-Please install AGY Bridge from https://github.com/pisai00/Agy-Agent-Bridge
-Read README.md and skills/agy-setup/SKILL.md first. Check prerequisites,
-install the bridge and its skills into the appropriate directory for your
-coordinator host, and run doctor --live using the installed launcher.
-Preserve existing settings and customizations. If login or a permission
-requires my interaction, tell me the specific step, then continue validation.
-Report the installed command and what was actually verified.
-```
+**The commands below are included in the installed skills.** Tell your AI what you want; it can choose and run the appropriate commands for you. You do not need to type them yourself. Login or system permissions may still need your interaction.
 
-**繁體中文版本：**
+| Command | What it does | Example request to your AI |
+| --- | --- | --- |
+| `setup` | Installs the standalone runtime and coordinator skills; repeatable without overwriting conflicting customizations. | "Install AGY Bridge and set up its skills." |
+| `doctor` | Checks Node.js, AGY CLI compatibility, and Windows viewer prerequisites. | "Check my AGY Bridge environment." |
+| `doctor --live` | Makes an isolated real AGY request to verify connectivity and execution. | "Verify that AGY can actually run a task." |
+| `run` | Sends the coordinator's task to AGY unchanged and saves execution evidence. | "Have AGY implement this feature and run the tests." |
+| `resume` | Continues an earlier AGY conversation using its ID or saved run. | "Continue the last AGY conversation and fix the failing tests." |
+| `status` | Reports a run's recorded status and whether its process is still alive. | "What is the current status of the AGY run?" |
+| `watch --follow` | Follows new response text and tool activity in the terminal. | "Follow this run's progress." |
+| `transcript` | Reads the saved prompt and a readable summary of emitted conversation events. | "Show me the conversation from this AGY run." |
+| `view` | Opens a live native Windows viewer; exports HTML on other platforms. | "Open the conversation viewer for this task." |
+| `view --html` | Exports a self-contained HTML transcript for local viewing. | "Export this conversation as HTML." |
 
-```text
-請幫我安裝 https://github.com/pisai00/Agy-Agent-Bridge
-先閱讀 README.md 與 skills/agy-setup/SKILL.md，檢查環境，安裝 Bridge，
-並將附帶的 skills 安裝到適合你的協調者目錄。
-使用安裝後的啟動器執行 doctor --live，驗證真實 AGY 回應。
-保留既有設定與自訂內容；需要我登入或授權時，告訴我具體步驟，再繼續驗證。
-最後回報可用的啟動指令，以及實際通過哪些檢查。
-```
+### Conversation viewer
 
-The coordinator follows [the setup skill](skills/agy-setup/SKILL.md). Authentication and operating-system permissions may still need your interaction. Live verification makes a real AGY request and may consume quota. The setup command does not itself install Node.js or AGY, log in, or change global settings.
+On Windows, `run` and `resume` automatically open an independent PowerShell/WPF window. It refreshes during execution and supports selectable text, follow scrolling, expandable tool details, and Markdown replies: headings, emphasis, lists, quotes, code blocks, and basic tables. Expand **Markdown source** to see the original reply.
 
-### Terminal installation (for coordinators or manual use)
+Closing the window does not stop AGY. Your AI can use `--no-window` for unattended runs or `view --html` for HTML export. Native windows require Windows PowerShell 5.1 with WPF; terminal commands and HTML export are available on other platforms.
 
-Obtain a checkout first (or reuse an existing checkout):
+The workbench sidebar lists nearby runs from the same workspace. After a run completes successfully, type a follow-up and click **Send** or press **Ctrl+Enter** to continue the same AGY conversation; **Enter** inserts a newline. The window switches to the new run and follows its progress. Each submission preserves your text unchanged in a separate run. Sending is disabled while launching or running, for incomplete/failed runs, and when the conversation ID is missing.
 
-```sh
-git clone https://github.com/pisai00/Agy-Agent-Bridge.git
-cd Agy-Agent-Bridge
-```
+## Documentation for coordinators and manual use
 
-From a checkout, it can run:
+- [Setup skill](skills/agy-setup/SKILL.md): installation, prerequisite checks, login handoff, and verification.
+- [Coordinator skill](skills/agy-coordinator/SKILL.md): task execution, progress tracking, resuming, and result inspection.
+- [Installation reference](skills/agy-setup/references/installation.md): setup commands and diagnostics.
+- [Command reference](skills/agy-coordinator/references/commands.md): flags, manual command examples, run files, and status interpretation.
+- [Native AGY discovery](skills/agy-coordinator/references/agy-cli.md): official documentation, installed CLI help, and capabilities beyond the bridge.
 
-```text
-node bin/agy-bridge.mjs doctor
-node bin/agy-bridge.mjs setup --skills-dir <your-host-skill-directory>
-```
+`setup` installs the runtime under `~/.agy-bridge/install` by default and generates skill launchers, so PATH changes are unnecessary. The coordinator selects the appropriate host skill directory. Setup does not itself install Node.js or AGY, authenticate, or change global settings.
 
-Replace `<your-host-skill-directory>` with the actual skill directory configured for your coordinator. The name is a placeholder, not a literal path. Omit `--skills-dir` to install only the standalone runtime and bundled skills without changing host discovery.
+## Local records and limitations
 
-`setup` defaults to `~/.agy-bridge/install` and returns an absolute command to use. It installs `agy-coordinator` and `agy-setup` with their own launchers; PATH changes are unnecessary. Use the returned command with `doctor --live` for a real AGY response check (may consume quota). Existing customizations are preserved: conflicting files cause setup to stop before writing. Node.js and AGY installation/login are separate prerequisites; the setup skill helps the coordinator handle them using the intended publisher's instructions.
+Run folders default to `.agy-runs/` and can contain prompts, source excerpts, tool arguments, and output. Keep them out of source control and treat transcripts as sensitive.
 
-### Run a task
+Each run preserves the events emitted by AGY for that invocation. Resuming does not automatically retrieve all previous conversation history; retain earlier runs. The native viewer supports a Markdown subset, does not load images or execute HTML, and shows local file-link targets without launching them.
 
-Run a task from the project directory:
-
-```powershell
-node .\bin\agy-bridge.mjs run `
-  --cwd "D:/work/my-project" `
-  --prompt-file "D:/work/my-project/task.txt"
-```
-
-The bridge starts AGY in headless `stream-json` mode and writes a unique run folder under `.agy-runs/`. On Windows, it automatically opens a native live conversation window; use `--no-window` for unattended runs. Closing the window does not stop AGY. It also shows response text and tool activity in the terminal while saving the raw event stream, prompt, stdout, stderr, and manifest.
-
-## Inspect a conversation
-
-```powershell
-# Follow an active run from another terminal
-node .\bin\agy-bridge.mjs watch --run-dir "D:/work/my-project/.agy-runs/<run-id>" --follow
-
-# Read the saved transcript
-node .\bin\agy-bridge.mjs transcript --run-dir "D:/work/my-project/.agy-runs/<run-id>"
-
-# Open the native Windows conversation window
-node .\bin\agy-bridge.mjs view --run-dir "D:/work/my-project/.agy-runs/<run-id>"
-```
-
-`view` opens an independent PowerShell/WPF window on Windows, with live refresh, selectable conversation text, expandable tool details, and follow scrolling. Windows PowerShell 5.1 with WPF is required. Use `view --html --run-dir <run-dir>` to export `transcript.html`; HTML export is also the default on other platforms. Window diagnostics are saved to `viewer.log` in the run directory.
-
-## Resume a conversation
-
-```powershell
-node .\bin\agy-bridge.mjs resume `
-  --cwd "D:/work/my-project" `
-  --from-run "D:/work/my-project/.agy-runs/<previous-run-id>" `
-  --prompt-file "D:/work/my-project/follow-up.txt"
-```
-
-The prior manifest supplies AGY's conversation ID. If the previous run did not complete cleanly, inspect it first; `--force` is available when you intentionally choose to continue.
-
-## Add the coordinator skill
-
-Copy [`skills/agy-coordinator`](skills/agy-coordinator) into the skill directory your coding coordinator supports. The skill documents the available commands, how to track a run, and how to retrieve an AGY transcript.
-
-## Reference commands
-
-```powershell
-agy -p "<prompt supplied by the coordinator>" --output-format stream-json
-agy -p "<follow-up supplied by the coordinator>" --conversation "<conversation-id>" --output-format stream-json
-agy --input-format stream-json --output-format stream-json
-```
-
-See [`docs/commands.md`](docs/commands.md) for more examples and details.
-
-## Local data and safety
-
-Run folders can contain prompts, source code excerpts, tool arguments, and command output. Keep `.agy-runs/` out of source control and treat transcripts as sensitive. AGY Bridge starts processes with argument arrays and `shell: false`, refuses to reuse a run folder, and blocks concurrent writers to a resumed conversation.
-
-The bridge reports process and AGY result status. A successful run does not prove the code changes are correct; the coordinator should inspect AGY's work.
+The bridge records process and AGY result status. The coordinator remains responsible for reviewing the work; a successful status alone does not prove correctness.
 
 ## License
 

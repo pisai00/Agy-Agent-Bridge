@@ -75,6 +75,18 @@ test('installs standalone runtime, docs, bundled/host skills with launchers, and
       const srcSkill = path.join(REPO_ROOT, 'skills', skillName, 'SKILL.md');
       assert.equal(sha256(path.join(installDir, 'skills', skillName, 'SKILL.md')), sha256(srcSkill));
       assert.equal(sha256(path.join(skillsDir, skillName, 'SKILL.md')), sha256(srcSkill));
+      const referenceNames = fs.readdirSync(path.join(REPO_ROOT, 'skills', skillName, 'references'));
+      for (const skillRoot of [path.join(installDir, 'skills', skillName), path.join(skillsDir, skillName)]) {
+        for (const reference of referenceNames) {
+          assert.equal(sha256(path.join(skillRoot, 'references', reference)),
+            sha256(path.join(REPO_ROOT, 'skills', skillName, 'references', reference)));
+        }
+        // Relative reference links must resolve from the installed skill itself.
+        const text = fs.readFileSync(path.join(skillRoot, 'SKILL.md'), 'utf8');
+        for (const match of text.matchAll(/\]\((references\/[^)]+)\)/g)) {
+          assert.ok(fs.statSync(path.join(skillRoot, match[1])).isFile());
+        }
+      }
 
       for (const launcher of [
         path.join(installDir, 'skills', skillName, 'scripts', 'agy-bridge.mjs'),
@@ -171,6 +183,22 @@ test('refuses unknown conflicting skill without creating or modifying other plan
 
     assert.equal(fs.existsSync(freshInstallDir), false);
     assert.equal(fs.readFileSync(conflictingSkill, 'utf8'), '# Custom unmanaged skill\n');
+  });
+});
+
+test('preserves customized host references and preflights before restoring missing runtime files', async () => {
+  await withTempDir(async (tmp) => {
+    const installDir = path.join(tmp, 'install');
+    const skillsDir = path.join(tmp, 'skills');
+    const flags = { values: { '--install-dir': installDir, '--skills-dir': skillsDir } };
+    await setup(flags);
+    const reference = path.join(skillsDir, 'agy-coordinator', 'references', 'commands.md');
+    fs.appendFileSync(reference, '\nLocal customization\n');
+    const missingRuntime = path.join(installDir, 'bin', 'doctor.mjs');
+    fs.unlinkSync(missingRuntime);
+    await assert.rejects(() => setup(flags), /modified managed file/i);
+    assert.match(fs.readFileSync(reference, 'utf8'), /Local customization/);
+    assert.equal(fs.existsSync(missingRuntime), false);
   });
 });
 
