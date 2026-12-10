@@ -9,6 +9,8 @@ Use AGY Bridge when the coordinator decides a task should be delegated to Antigr
 
 ## Before calling
 
+If installed by `setup`, invoke `node <this-skill-directory>/scripts/agy-bridge.mjs`; the generated launcher resolves the installed runtime without PATH changes. If the runtime is missing, use the `agy-setup` skill or the repository's `setup` command. Run `doctor` for local diagnostics and `doctor --live` for a real connectivity check.
+
 - Confirm `agy` is installed and authenticated.
 - Confirm `agy-bridge` is available, or call the repository script with Node.js 20+: `node /path/to/agy-bridge/bin/agy-bridge.mjs`.
 - Set `--cwd` to the target project directory.

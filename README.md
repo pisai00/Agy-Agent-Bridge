@@ -11,6 +11,57 @@ The coordinator owns the task and its prompt. AGY Bridge passes that prompt thro
 
 ## Quick start
 
+### Ask your coordinator to set it up
+
+Give an AI coding coordinator with local terminal and file access the following message. A chat-only AI can explain the steps, but cannot install software on your computer.
+
+**Copy and send to your AI:**
+
+```text
+Please install AGY Bridge from https://github.com/pisai00/Agy-Agent-Bridge
+Read README.md and skills/agy-setup/SKILL.md first. Check prerequisites,
+install the bridge and its skills into the appropriate directory for your
+coordinator host, and run doctor --live using the installed launcher.
+Preserve existing settings and customizations. If login or a permission
+requires my interaction, tell me the specific step, then continue validation.
+Report the installed command and what was actually verified.
+```
+
+**繁體中文版本：**
+
+```text
+請幫我安裝 https://github.com/pisai00/Agy-Agent-Bridge
+先閱讀 README.md 與 skills/agy-setup/SKILL.md，檢查環境，安裝 Bridge，
+並將附帶的 skills 安裝到適合你的協調者目錄。
+使用安裝後的啟動器執行 doctor --live，驗證真實 AGY 回應。
+保留既有設定與自訂內容；需要我登入或授權時，告訴我具體步驟，再繼續驗證。
+最後回報可用的啟動指令，以及實際通過哪些檢查。
+```
+
+The coordinator follows [the setup skill](skills/agy-setup/SKILL.md). Authentication and operating-system permissions may still need your interaction. Live verification makes a real AGY request and may consume quota. The setup command does not itself install Node.js or AGY, log in, or change global settings.
+
+### Terminal installation (for coordinators or manual use)
+
+Obtain a checkout first (or reuse an existing checkout):
+
+```sh
+git clone https://github.com/pisai00/Agy-Agent-Bridge.git
+cd Agy-Agent-Bridge
+```
+
+From a checkout, it can run:
+
+```text
+node bin/agy-bridge.mjs doctor
+node bin/agy-bridge.mjs setup --skills-dir <your-host-skill-directory>
+```
+
+Replace `<your-host-skill-directory>` with the actual skill directory configured for your coordinator. The name is a placeholder, not a literal path. Omit `--skills-dir` to install only the standalone runtime and bundled skills without changing host discovery.
+
+`setup` defaults to `~/.agy-bridge/install` and returns an absolute command to use. It installs `agy-coordinator` and `agy-setup` with their own launchers; PATH changes are unnecessary. Use the returned command with `doctor --live` for a real AGY response check (may consume quota). Existing customizations are preserved: conflicting files cause setup to stop before writing. Node.js and AGY installation/login are separate prerequisites; the setup skill helps the coordinator handle them using the intended publisher's instructions.
+
+### Run a task
+
 Run a task from the project directory:
 
 ```powershell

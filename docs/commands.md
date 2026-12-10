@@ -2,6 +2,12 @@
 
 AGY Bridge is a small local wrapper around the installed `agy` CLI. It does not compose or rewrite task prompts. The coordinator supplies the exact task using `--prompt` or `--prompt-file`.
 
+## Setup and diagnostics
+
+`doctor` emits JSON diagnostics for Node, the AGY executable and Windows WPF. `--agy <path>` selects an executable. A normal doctor check is local and does not verify authentication. `doctor --live` runs an isolated diagnostic turn with a fixed diagnostic prompt, a bounded timeout, no automatic window, and retained temporary evidence. Failure is not automatically classified as logout. Exit code is nonzero if a required check fails; WPF absence is a warning because terminal/HTML workflows remain available.
+
+`setup --install-dir <destination> --skills-dir <host-skill-root>` copies the standalone runtime and installs two skills with generated launchers. Both flags are optional: runtime defaults to `~/.agy-bridge/install`; omitting `--skills-dir` leaves host discovery unchanged. The returned command array works without PATH changes. Setup preserves unrelated files, checks managed-file hashes, and refuses conflicting or symlinked destinations. It does not install Node/AGY, authenticate, alter global shell configuration, or change AGY permission/model settings. Use the setup skill to coordinate prerequisite installation and user login when needed.
+
 ## Start a task
 
 ```sh

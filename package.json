@@ -7,5 +7,5 @@
   "engines": { "node": ">=20" },
   "bin": { "agy-bridge": "./bin/agy-bridge.mjs" },
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/pisai00/agent-task-runner.git" }
+  "repository": { "type": "git", "url": "https://github.com/pisai00/Agy-Agent-Bridge.git" }
 }

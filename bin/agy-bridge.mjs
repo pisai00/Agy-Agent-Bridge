@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process';
 const DEFAULT_STATE_DIR = path.join(os.homedir(), '.agy-bridge');
 const VALUE_FLAGS = new Set([
   '--cwd', '--prompt', '--prompt-file', '--run-dir', '--from-run', '--conversation',
-  '--model', '--agent', '--effort', '--mode', '--timeout', '--print-timeout', '--agy', '--state-dir'
+  '--model', '--agent', '--effort', '--mode', '--timeout', '--print-timeout', '--agy', '--state-dir', '--install-dir', '--skills-dir'
 ]);
 
 function parseArgs(argv) {
@@ -29,7 +29,7 @@ function parseArgs(argv) {
       const value = rest[++i];
       if (!value || value.startsWith('--')) throw new Error(`Expected a value after ${arg}.`);
       flags.values[arg] = value;
-    } else if (['--follow', '--force', '--html', '--no-window'].includes(arg)) flags.values[arg] = true;
+    } else if (['--follow', '--force', '--html', '--no-window', '--live'].includes(arg)) flags.values[arg] = true;
     else throw new Error(`Unknown option: ${arg}`);
   }
   return flags;
@@ -481,12 +481,24 @@ function status(flags) {
 }
 
 function help() {
-  console.log(`AGY Bridge — let a coordinator call and inspect Antigravity CLI\n\nCommands:\n  run         Start one AGY headless turn and save its event stream\n  resume      Continue an AGY conversation by ID or from a prior run\n  status      Read run status and check whether its process is alive\n  watch       Read a transcript; add --follow to follow a live run\n  transcript  Print the saved conversation in readable form\n  view        Open a native Windows window (HTML export elsewhere)\n\nRun/resume options:\n  --cwd <dir>                 Project directory (default: current directory)\n  --prompt <text>             Pass the coordinator's prompt unchanged\n  --prompt-file <file>        Read the coordinator's prompt from a file\n  --run-dir <new-dir>         Choose a new run directory (default: .agy-runs/<run-id>)\n  --model <id> --agent <id> --effort <level> --mode <mode>\n  --conversation <id>         Resume this AGY conversation ID\n  --from-run <dir>            Resume the conversation recorded in a previous run\n  --timeout <duration>        Stop the local process after 30s, 5m, or 1h\n  --print-timeout <duration>  Pass AGY's own print timeout\n  --agy <path>                AGY executable (default: agy)\n\nInspection options:\n  --run-dir <dir>             Run directory created by run/resume\n  --no-window                 Disable automatic Windows viewer for run/resume\n  --html                      Export HTML instead of opening a window (view)\n  --follow                    Continue watching while a run is active\n\nThe bridge does not generate or rewrite task prompts. It stores prompts and AGY event logs locally; treat run directories as sensitive.`);
+  console.log(`AGY Bridge — let a coordinator call and inspect Antigravity CLI\n\nCommands:\n  setup       Install runtime and optional coordinator skills locally\n  doctor      Diagnose prerequisites; --live verifies an AGY response\n  run         Start one AGY headless turn and save its event stream\n  resume      Continue an AGY conversation by ID or from a prior run\n  status      Read run status and check whether its process is alive\n  watch       Read a transcript; add --follow to follow a live run\n  transcript  Print the saved conversation in readable form\n  view        Open a native Windows window (HTML export elsewhere)\n\nRun/resume options:\n  --cwd <dir>                 Project directory (default: current directory)\n  --prompt <text>             Pass the coordinator's prompt unchanged\n  --prompt-file <file>        Read the coordinator's prompt from a file\n  --run-dir <new-dir>         Choose a new run directory (default: .agy-runs/<run-id>)\n  --model <id> --agent <id> --effort <level> --mode <mode>\n  --conversation <id>         Resume this AGY conversation ID\n  --from-run <dir>            Resume the conversation recorded in a previous run\n  --timeout <duration>        Stop the local process after 30s, 5m, or 1h\n  --print-timeout <duration>  Pass AGY's own print timeout\n  --agy <path>                AGY executable (default: agy)\n\nSetup/diagnostic options:\n  --install-dir <dir>         Runtime destination (default: ~/.agy-bridge/install)\n  --skills-dir <dir>          Host skill root for installing both bridge skills\n  --live                      Make a real diagnostic AGY request (doctor)\n\nInspection options:\n  --run-dir <dir>             Run directory created by run/resume\n  --no-window                 Disable automatic Windows viewer for run/resume\n  --html                      Export HTML instead of opening a window (view)\n  --follow                    Continue watching while a run is active\n\nThe bridge does not generate or rewrite task prompts. It stores prompts and AGY event logs locally; treat run directories as sensitive.`);
 }
 
 async function main() {
   const flags = parseArgs(process.argv.slice(2));
   switch (flags.command) {
+    case 'setup': {
+      const { setup } = await import('./setup.mjs');
+      console.log(JSON.stringify(await setup(flags), null, 2));
+      return;
+    }
+    case 'doctor': {
+      const { doctor } = await import('./doctor.mjs');
+      const report = await doctor(flags);
+      console.log(JSON.stringify(report, null, 2));
+      if (!report.ok) process.exitCode = 1;
+      return;
+    }
     case 'help': return help();
     case 'run': return execute(flags, 'run');
     case 'resume': return execute(flags, 'resume');
