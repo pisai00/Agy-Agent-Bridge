@@ -15,6 +15,7 @@ After setup, call `node <this-skill-directory>/scripts/agy-bridge.mjs`. From a s
 
 - In the marketplace plugin, the skill launcher saves runs in `~/.agy-bridge/plugin-runs/` and suppresses native windows. The bundled `show_agy_transcript` MCP tool opens the latest run's task panel; it refreshes automatically and offers guarded continuation and cancellation. Use `view` explicitly for the native window. Read [references/plugin.md](references/plugin.md) for scope and fallback behavior.
 - Start with `run --cwd <project-dir> --prompt-file <task-file>` (or `--prompt`). Preserve the reported run directory and conversation ID.
+- For isolated Git tasks, add `--worktree` (optional `--base <commit>`). Read [references/worktrees.md](references/worktrees.md) for directory inheritance, diff inspection, and retained worktrees. Resume with `--from-run` to preserve the workspace; integration and cleanup belong to the coordinator.
 - Inspect progress with `status` or `watch --follow`, passing `--run-dir`. Read saved output with `transcript` or open it with `view`.
 - Continue with `resume --cwd <project-dir> --from-run <prior-run-dir> --prompt-file <follow-up-file>`. Inspect non-success runs before intentionally using `--force`; an uncertain run may still have underlying work in progress.
 - Windows runs open a native window automatically; `--no-window` disables it. Closing the viewer does not stop AGY.

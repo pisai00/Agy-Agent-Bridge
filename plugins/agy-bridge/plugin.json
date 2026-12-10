@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "agy-bridge",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Delegate to Antigravity CLI, follow task activity, resume conversations and cancel local runs.",
   "author": {
     "name": "pisai00",

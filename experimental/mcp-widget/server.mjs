@@ -9,7 +9,7 @@ const args = process.argv.slice(2);
 if (args.length !== 2 || !['--run-dir', '--runs-root'].includes(args[0])) throw new Error('Usage: node server.mjs --run-dir <existing-run> | --runs-root <dedicated-runs-folder>');
 const controller = createController(args[0], args[1]);
 const server = new McpServer({ name: 'agy-transcript-experiment', version: '0.1.0' });
-const uri = 'ui://agy-bridge/task-panel-v2.html';
+const uri = 'ui://agy-bridge/task-panel-v7.html';
 const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const result = (snapshot = controller.snapshot()) => {
   return { content: [{ type: 'text', text: `AGY run ${snapshot.runId}: ${snapshot.status}. ${snapshot.cards.length} transcript cards.` }], structuredContent: snapshot };
@@ -22,6 +22,13 @@ const action = fn => async input => {
   try { return result(await fn(input)); }
   catch (e) { return { isError: true, content: [{type:'text',text:e.message}] }; }
 };
+registerAppTool(server, 'read_agy_diff', {
+  title:'Read AGY worktree diff', description:'Read tracked changes against the isolated task base and list untracked files. Does not apply, commit or clean changes.',
+  inputSchema:{runId:z.string()}, annotations, _meta:{ui:{visibility:['app']}}
+}, async input => {
+  try { const data=controller.diff(input); return {content:[{type:'text',text:'Worktree diff snapshot'}],structuredContent:data}; }
+  catch(e) { return {isError:true,content:[{type:'text',text:e.message}]}; }
+});
 registerAppTool(server, 'resume_agy_task', {
   title: 'Continue AGY conversation', description: 'Send the exact entered message to AGY in a new CLI turn, preserving workspace and conversation. Only completed inactive runs can resume.',
   inputSchema: { runId: z.string(), text: z.string().min(1).max(1048576), requestId: z.string().uuid() },

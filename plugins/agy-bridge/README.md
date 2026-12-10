@@ -46,12 +46,30 @@ before pushing a release. A local change is not available at the GitHub URL unti
 | `doctor --live` | Makes an isolated real AGY request to verify connectivity and execution. | "Verify that AGY can actually run a task." |
 | `run` | Sends the coordinator's task to AGY unchanged and saves execution evidence. | "Have AGY implement this feature and run the tests." |
 | `resume` | Continues an earlier AGY conversation using its ID or saved run. | "Continue the last AGY conversation and fix the failing tests." |
+| `run --worktree` | Starts a task on a new branch in a separate Git worktree; saved-run continuation reuses it. | "Have AGY work in an isolated checkout." |
+| `diff` | Reads tracked changes against the task's starting commit and lists untracked files. | "Review the changes from this isolated task." |
 | `status` | Reports a run's recorded status and whether its process is still alive. | "What is the current status of the AGY run?" |
 | `cancel` | Requests that the active bridge controller stop its local AGY process. | "Stop this AGY run and keep its logs." |
 | `watch --follow` | Follows new response text and tool activity in the terminal. | "Follow this run's progress." |
 | `transcript` | Reads the saved prompt and a readable summary of emitted conversation events. | "Show me the conversation from this AGY run." |
 | `view` | Opens a live native Windows viewer; exports HTML on other platforms. | "Open the conversation viewer for this task." |
 | `view --html` | Exports a self-contained HTML transcript for local viewing. | "Export this conversation as HTML." |
+
+### Isolated Git tasks
+
+Ask your AI to use `run --worktree` (optionally `--base <commit>`). Each task gets
+a separate directory under `~/.codex/worktrees/` and a `codex/agy-<uuid>` branch.
+Continuation with `--from-run` reuses that directory. Original uncommitted changes,
+dependencies, and local files such as `.env` are not copied. This is an independent
+checkout, not a permission sandbox; task prompts remain unchanged.
+
+The widget's **Worktree diff** tab offers a file list, addition/deletion counts,
+line numbers, and colored changes against the starting commit;
+use **Refresh diff** to update it. This includes tracked commits and pending edits,
+while untracked files are listed by name only. Large output is truncated and marked.
+Diff viewing uses no model quota. Integration and cleanup remain with your AI:
+branches and worktrees are retained after completion, cancellation, or failure.
+See the [worktree skill reference](skills/agy-coordinator/references/worktrees.md).
 
 ### Conversation viewer
 
@@ -77,47 +95,17 @@ Right-click a sidebar run and choose **Delete local run...** to remove a stopped
 
 `setup` installs the runtime under `~/.agy-bridge/install` by default and generates skill launchers, so PATH changes are unnecessary. The coordinator selects the appropriate host skill directory. Setup does not itself install Node.js or AGY, authenticate, or change global settings.
 
-## Local records and limitations
+## Local records and usage
 
-### Execution, resources, and usage precautions
+AGY Bridge runs on your computer; AGY uses its cloud service and account quota.
+Viewing saved conversations and diffs does not consume model quota.
 
-The Bridge CLI, MCP server, task panel, and native viewer run on the user's
-computer. AGY still connects to its cloud service for model inference; this is
-not an offline or locally hosted model. Task content sent to AGY is subject to
-that service's account settings and data handling.
+Runs are saved in `~/.agy-bridge/plugin-runs/` for the plugin, or
+`<workspace>/.agy-runs/` for standalone use. Records remain until you remove them,
+including after uninstalling the plugin. Keep earlier runs to retain conversation history.
 
-| Resource | Usage |
-| --- | --- |
-| CPU and memory | Node.js, the MCP server, and the viewer use local resources. Builds, tests, and other commands launched by AGY can use substantially more. Resource usage has not been benchmarked. |
-| Disk | Prompts, conversation events, and tool output accumulate in local run folders. There is no automatic retention period or cleanup. |
-| Network and quota | Running or resuming AGY uses its service and account quota. Viewing saved records or refreshing the widget does not invoke a model. Live diagnostics do consume quota. |
-| GPU | The bridge itself does not require a GPU. Tasks that launch GPU-dependent software may use one. |
-
-- **Local permissions:** AGY commands can read or modify files and run programs
-  according to the user's AGY permissions and execution environment. Review task
-  scope and use an isolated workspace for experiments. The plugin does not change
-  AGY's permission settings.
-- **Sensitive records:** Logs may contain private source code, prompts, tool
-  arguments, and command output. Keep them out of source control and inspect
-  them before sharing. A displayed transcript is also exposed to the host app.
-- **Stopping tasks:** Closing the widget, native viewer, or MCP server does not
-  cancel a detached task. Use Cancel or the CLI `cancel` command. Cancellation
-  stops the local process; remote service/tool termination remains unverified.
-- **Connection failures:** A failed or lost Send response does not mean the task
-  failed to start. Check run records and status before retrying to avoid duplicate
-  work. CLI inspection and control remain available if MCP is unavailable.
-- **Retention:** Uninstalling the plugin leaves run records intact. Remove old
-  records deliberately when no longer needed; removing prior turns also removes
-  that portion of the local transcript history. Native-viewer drafts are stored
-  separately, as described above.
-
-Standalone run folders default to `<workspace>/.agy-runs/`; the marketplace
-plugin defaults to `~/.agy-bridge/plugin-runs/` outside its installation cache.
-An explicit `--run-dir` overrides the destination.
-
-Each run preserves the events emitted by AGY for that invocation. The workbench combines available sibling records with the same workspace and conversation ID; it does not download missing history or search arbitrary directories. Retain earlier runs to keep the full local transcript. The native viewer supports a Markdown subset, does not load images or execute HTML, and shows local file-link targets without launching them.
-
-The bridge records process and AGY result status. The coordinator remains responsible for reviewing the work; a successful status alone does not prove correctness.
+Closing the viewer leaves tasks running; use **Cancel** to stop a task.
+Your AI can handle reviewing results, integrating changes, and cleaning up old records.
 
 ## License
 

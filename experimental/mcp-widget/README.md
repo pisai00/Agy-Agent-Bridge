@@ -34,6 +34,10 @@ excluded. Scope this root to records appropriate to share with the host.
 After sending a continuation, the panel stays with that new run.
 In Codex, the widget's **Open app in tab** control opens the same MCP app in
 the right panel, alongside the coordinator chat.
+On connection, the widget requests the host's expanded (`fullscreen`) display
+mode once if offered. The host controls the surface and may reject automatic
+expansion; in that case the inline panel and manual expand control remain usable.
+Polling never repeats the expansion request.
 
 ## Continue and cancel
 

@@ -16,14 +16,14 @@ try {
  assert.match(execFileSync(process.execPath,[path.join(installed,'skills/agy-coordinator/scripts/agy-bridge.mjs'),'help'],{encoding:'utf8',env}),/AGY Bridge/);
  client=new Client({name:'plugin-smoke',version:'1'});
  await client.connect(new StdioClientTransport({command:process.execPath,args:[path.join(installed,'scripts/mcp.mjs')],env,stderr:'pipe'}));
- const listed=await client.listTools();assert.equal(listed.tools.length,4);
+ const listed=await client.listTools();assert.equal(listed.tools.length,5);
  const show=await client.callTool({name:'show_agy_transcript',arguments:{}});
  assert.equal(show.isError,undefined);assert.equal(show.structuredContent.status,'waiting');
  const ui=await client.readResource({uri:listed.tools[0]._meta.ui.resourceUri});
  assert.ok(ui.contents[0].text.includes('--panel-height'));
  assert.ok(!fs.existsSync(path.join(installed,'node_modules')));
  assert.ok(fs.existsSync(path.join(sandbox,'runs')));
- console.log('PASS: relocated package CLI, skill launcher, bundled MCP handshake, four tools, empty run folder and adaptive widget resource; no npm install or AGY request.');
+ console.log('PASS: relocated package CLI, skill launcher, bundled MCP handshake, five tools, empty run folder and adaptive widget resource; no npm install or AGY request.');
 } finally {
  if(client)await client.close();
  assert.ok(path.resolve(sandbox).startsWith(path.resolve(os.tmpdir())+path.sep));fs.rmSync(sandbox,{recursive:true,force:true});

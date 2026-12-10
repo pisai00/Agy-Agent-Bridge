@@ -16,14 +16,14 @@ execFileSync(process.execPath,[path.join(widget,'build.mjs')],{stdio:'inherit'})
 const bundled = await build({entryPoints:[path.join(widget,'server.mjs')],bundle:true,platform:'node',format:'esm',target:'node20',write:false,metafile:true,banner:{js:"import { createRequire as bundleCreateRequire } from 'node:module'; const require = bundleCreateRequire(import.meta.url);"}});
 write('experimental/mcp-widget/server.mjs',bundled.outputFiles[0].text);
 copy('experimental/mcp-widget/dist/widget.html');
-for(const name of ['agy-bridge.mjs','doctor.mjs','setup.mjs','markdown.ps1','viewer.ps1','viewer-session.ps1','viewer-stream.ps1','viewer-workbench.ps1']) copy(`bin/${name}`);
+for(const name of ['agy-bridge.mjs','worktree.mjs','doctor.mjs','setup.mjs','markdown.ps1','viewer.ps1','viewer-session.ps1','viewer-stream.ps1','viewer-workbench.ps1']) copy(`bin/${name}`);
 for(const name of ['README.md','LICENSE','package.json','docs/commands.md','docs/marketplace.md']) copy(name);
 copy('plugin-src/bridge.mjs','scripts/bridge.mjs');copy('plugin-src/mcp.mjs','scripts/mcp.mjs');
 for(const name of ['agy-setup','agy-coordinator']) {
   fs.cpSync(path.join(root,'skills',name),path.join(target,'skills',name),{recursive:true});
   write(`skills/${name}/scripts/agy-bridge.mjs`,"await import('../../../scripts/bridge.mjs');\n");
 }
-const common={name:'agy-bridge',version:'0.2.0',description:'Delegate to Antigravity CLI, follow task activity, resume conversations and cancel local runs.',author:{name:'pisai00',url:'https://github.com/pisai00'},repository:'https://github.com/pisai00/Agy-Agent-Bridge',license:'MIT'};
+const common={name:'agy-bridge',version:'0.3.0',description:'Delegate to Antigravity CLI, follow task activity, resume conversations and cancel local runs.',author:{name:'pisai00',url:'https://github.com/pisai00'},repository:'https://github.com/pisai00/Agy-Agent-Bridge',license:'MIT'};
 const presentation={displayName:'AGY Bridge',shortDescription:'Run AGY tasks with a live task panel',developerName:'pisai00',category:'Developer tools',defaultPrompt:['Set up AGY Bridge and check my local prerequisites.']};
 write('plugin.json',{$schema:'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',...common,extensions:{'com.openai':{requires_local_executor:true,onboardingSkill:'./skills/agy-setup/SKILL.md',interface:presentation}}});
 write('.codex-plugin/plugin.json',{...common,skills:'./skills/',mcpServers:'./.mcp.json',requires_local_executor:true,onboardingSkill:'./skills/agy-setup/SKILL.md',interface:presentation});

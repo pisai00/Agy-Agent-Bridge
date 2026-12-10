@@ -12,11 +12,12 @@ import process from 'node:process';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { createTaskWorktree, validateTaskWorktree, readTaskDiff } from './worktree.mjs';
 
 const DEFAULT_STATE_DIR = path.join(os.homedir(), '.agy-bridge');
 const VALUE_FLAGS = new Set([
   '--cwd', '--prompt', '--prompt-file', '--run-dir', '--from-run', '--conversation',
-  '--model', '--agent', '--effort', '--mode', '--timeout', '--print-timeout', '--agy', '--state-dir', '--install-dir', '--skills-dir'
+  '--model', '--agent', '--effort', '--mode', '--timeout', '--print-timeout', '--agy', '--state-dir', '--install-dir', '--skills-dir', '--base'
 ]);
 
 function parseArgs(argv) {
@@ -29,7 +30,7 @@ function parseArgs(argv) {
       const value = rest[++i];
       if (!value || value.startsWith('--')) throw new Error(`Expected a value after ${arg}.`);
       flags.values[arg] = value;
-    } else if (['--follow', '--force', '--html', '--no-window', '--live'].includes(arg)) flags.values[arg] = true;
+    } else if (['--follow', '--force', '--html', '--no-window', '--live', '--worktree'].includes(arg)) flags.values[arg] = true;
     else throw new Error(`Unknown option: ${arg}`);
   }
   return flags;
@@ -212,14 +213,23 @@ function emitEvent(line, files, manifest) {
 
 async function execute(flags, mode) {
   const v = flags.values;
-  const cwd = absoluteDirectory(v['--cwd'] || process.cwd(), '--cwd');
-  const prompt = readPrompt(flags, cwd);
+  let cwd = absoluteDirectory(v['--cwd'] || process.cwd(), '--cwd');
+  let worktree = null;
+  if (mode === 'resume' && (v['--worktree'] || v['--base'])) throw new Error('Resume inherits its recorded worktree; do not create a new one.');
+  if (v['--base'] && !v['--worktree']) throw new Error('--base requires --worktree.');
   let conversationId = v['--conversation'] || null;
   let priorRunDir = null;
   if (mode === 'resume') {
     if (v['--from-run']) {
       priorRunDir = path.resolve(v['--from-run']);
       const prior = readJson(path.join(priorRunDir, 'manifest.json'), 'prior run manifest');
+      if (prior.worktree) {
+        validateTaskWorktree(prior.worktree, prior.cwd);
+        if (v['--cwd'] && ![prior.cwd, prior.worktree.sourceCwd].some(p => fs.realpathSync.native(p) === fs.realpathSync.native(cwd))) throw new Error('Resume must use the recorded worktree workspace.');
+        if (v['--conversation'] && v['--conversation'] !== prior.conversationId) throw new Error('Cannot change conversation when resuming an isolated task.');
+        cwd = prior.cwd;
+        worktree = prior.worktree;
+      }
       conversationId ||= prior.conversationId;
       if (prior.status !== 'process_completed' && !v['--force']) {
         throw new Error(`Prior run status is ${prior.status}; inspect its transcript and pass --force only if you intend to resume it.`);
@@ -228,6 +238,14 @@ async function execute(flags, mode) {
     if (!conversationId) throw new Error('Resume needs --conversation or --from-run with a conversation ID.');
   }
   if (mode === 'run' && conversationId) throw new Error('Use the resume command with --conversation to continue an existing AGY session.');
+
+  const prompt = readPrompt(flags, cwd);
+  if (v['--worktree']) {
+    const isolated = createTaskWorktree(cwd, v['--base'] || 'HEAD');
+    cwd = isolated.cwd;
+    worktree = isolated.worktree;
+    console.error(`[AGY bridge] Worktree retained at ${worktree.path}; base ${worktree.baseCommit}${worktree.sourceDirty ? '; original uncommitted changes were not copied' : ''}`);
+  }
 
   const { runId, runDir } = createRunDir(cwd, v['--run-dir']);
   fs.writeFileSync(path.join(runDir, 'prompt.txt'), prompt, { flag: 'wx' });
@@ -247,6 +265,7 @@ async function execute(flags, mode) {
     status: 'running',
     command: v['--agy'] || 'agy',
     cwd,
+    worktree,
     runDir,
     stateDir,
     priorRunDir,
@@ -531,7 +550,7 @@ function status(flags) {
 }
 
 function help() {
-  console.log(`AGY Bridge — let a coordinator call and inspect Antigravity CLI\n\nCommands:\n  setup       Install runtime and optional coordinator skills locally\n  doctor      Diagnose prerequisites; --live verifies an AGY response\n  run         Start one AGY headless turn and save its event stream\n  resume      Continue an AGY conversation by ID or from a prior run\n  status      Read run status and check whether its process is alive\n  cancel      Request local cancellation; retain evidence\n  watch       Read a transcript; add --follow to follow a live run\n  transcript  Print the saved conversation in readable form\n  view        Open a native Windows window (HTML export elsewhere)\n\nRun/resume options:\n  --cwd <dir>                 Project directory (default: current directory)\n  --prompt <text>             Pass the coordinator's prompt unchanged\n  --prompt-file <file>        Read the coordinator's prompt from a file\n  --run-dir <new-dir>         Choose a new run directory (default: .agy-runs/<run-id>)\n  --model <id> --agent <id> --effort <level> --mode <mode>\n  --conversation <id>         Resume this AGY conversation ID\n  --from-run <dir>            Resume the conversation recorded in a previous run\n  --timeout <duration>        Stop the local process after 30s, 5m, or 1h\n  --print-timeout <duration>  Pass AGY's own print timeout\n  --agy <path>                AGY executable (default: agy)\n\nSetup/diagnostic options:\n  --install-dir <dir>         Runtime destination (default: ~/.agy-bridge/install)\n  --skills-dir <dir>          Host skill root for installing both bridge skills\n  --live                      Make a real diagnostic AGY request (doctor)\n\nInspection options:\n  --run-dir <dir>             Run directory created by run/resume\n  --no-window                 Disable automatic Windows viewer for run/resume\n  --html                      Export HTML instead of opening a window (view)\n  --follow                    Continue watching while a run is active\n\nThe bridge does not generate or rewrite task prompts. It stores prompts and AGY event logs locally; treat run directories as sensitive.`);
+  console.log(`AGY Bridge — let a coordinator call and inspect Antigravity CLI\n\nCommands:\n  setup       Install runtime and optional coordinator skills locally\n  doctor      Diagnose prerequisites; --live verifies an AGY response\n  run         Start one AGY headless turn and save its event stream\n  resume      Continue an AGY conversation by ID or from a prior run\n  diff        Read isolated worktree changes against the task base\n  status      Read run status and check whether its process is alive\n  cancel      Request local cancellation; retain evidence\n  watch       Read a transcript; add --follow to follow a live run\n  transcript  Print the saved conversation in readable form\n  view        Open a native Windows window (HTML export elsewhere)\n\nRun/resume options:\n  --cwd <dir>                 Project directory (default: current directory)\n  --prompt <text>             Pass the coordinator's prompt unchanged\n  --prompt-file <file>        Read the coordinator's prompt from a file\n  --run-dir <new-dir>         Choose a new run directory (default: .agy-runs/<run-id>)\n  --worktree                  Create an isolated worktree for a new task\n  --base <commit-ish>         Worktree base (default: HEAD); uncommitted changes are not copied\n  --model <id> --agent <id> --effort <level> --mode <mode>\n  --conversation <id>         Resume this AGY conversation ID\n  --from-run <dir>            Resume the conversation recorded in a previous run\n  --timeout <duration>        Stop the local process after 30s, 5m, or 1h\n  --print-timeout <duration>  Pass AGY's own print timeout\n  --agy <path>                AGY executable (default: agy)\n\nSetup/diagnostic options:\n  --install-dir <dir>         Runtime destination (default: ~/.agy-bridge/install)\n  --skills-dir <dir>          Host skill root for installing both bridge skills\n  --live                      Make a real diagnostic AGY request (doctor)\n\nInspection options:\n  --run-dir <dir>             Run directory created by run/resume\n  --no-window                 Disable automatic Windows viewer for run/resume\n  --html                      Export HTML instead of opening a window (view)\n  --follow                    Continue watching while a run is active\n\nThe bridge does not generate or rewrite task prompts. It stores prompts and AGY event logs locally; treat run directories as sensitive.`);
 }
 
 async function main() {
@@ -554,6 +573,11 @@ async function main() {
     case 'resume': return execute(flags, 'resume');
     case 'status': return status(flags);
     case 'cancel': return cancel(flags);
+    case 'diff': {
+      const dir = absoluteDirectory(required(flags, '--run-dir'), '--run-dir');
+      console.log(JSON.stringify(readTaskDiff(readJson(path.join(dir, 'manifest.json'), 'manifest')), null, 2));
+      return;
+    }
     case 'watch': return watch(flags);
     case 'transcript': return printTranscript(flags);
     case 'view': return view(flags);

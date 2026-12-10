@@ -7,6 +7,19 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { createReader } from './snapshot.mjs';
+import { parseDiff } from './diff.mjs';
+
+test('unified diff keeps line numbers, literal code, renames, binary and untracked entries',()=>{
+  const files=parseDiff('diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -3,2 +3,2 @@\n keep\n-old\n+<script>literal</script>\ndiff --git a/old b/new\nsimilarity index 100%\nrename from old\nrename to new\ndiff --git a/pic b/pic\nBinary files a/pic and b/pic differ\n',['?? notes.txt']);
+  assert.equal(files.length,4);assert.equal(files[0].added,1);assert.equal(files[0].removed,1);
+  assert.deepEqual(files[0].lines.at(-1),{kind:'add',newLine:4,text:'<script>literal</script>'});
+  assert.equal(files[1].name,'new');assert.equal(files[1].kind,'Renamed');
+  assert.match(files[2].lines[0].text,/Binary/);assert.equal(files[3].kind,'Untracked');
+  const deleted=parseDiff('diff --git a/a b/a\ndeleted file mode 100644\n--- a/a\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n');
+  assert.equal(deleted[0].kind,'Deleted');assert.equal(deleted[0].removed,1);
+  const unicode=parseDiff('diff --git "a/\\344\\270\\255" "b/\\344\\270\\255"\n--- "a/\\344\\270\\255"\n+++ "b/\\344\\270\\255"\n@@ -0,0 +1 @@\n+hi\n');
+  assert.equal(unicode[0].name,'中');assert.deepEqual(parseDiff('',[]),[]);
+});
 
 test('read-only widget MCP handshake, resource, tool merging and refresh', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-widget-'));
@@ -25,10 +38,10 @@ test('read-only widget MCP handshake, resource, tool merging and refresh', async
     client = new Client({ name: 'widget-test', version: '1.0' });
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL('./server.mjs', import.meta.url)), '--run-dir', root], stderr: 'pipe' }));
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 4);
+    assert.equal(tools.length, 5);
     assert.ok(tools.filter(tool => tool.name.includes('transcript')).every(tool => tool.annotations.readOnlyHint));
     assert.ok(tools.filter(tool => tool.name.endsWith('_task')).every(tool => tool._meta.ui.visibility.includes('app')));
-    assert.equal(tools[0]._meta.ui.resourceUri, 'ui://agy-bridge/task-panel-v2.html');
+    assert.equal(tools[0]._meta.ui.resourceUri, 'ui://agy-bridge/task-panel-v7.html');
     const resource = await client.readResource({ uri: tools[0]._meta.ui.resourceUri });
     assert.equal(resource.contents[0].mimeType, 'text/html;profile=mcp-app');
     assert.ok(resource.contents[0].text.includes('Auto refresh'));

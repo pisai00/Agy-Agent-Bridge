@@ -5,6 +5,7 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { createReader } from './snapshot.mjs';
+import { readTaskDiff } from '../../bin/worktree.mjs';
 
 const bridge = fileURLToPath(new URL('../../bin/agy-bridge.mjs', import.meta.url));
 const alive = pid => { try { if (!Number.isInteger(pid) || pid < 1) return false; process.kill(pid, 0); return true; } catch { return false; } };
@@ -38,6 +39,7 @@ export function createController(mode, directory, runtime = {}) {
     if (!dir) return { runId: 'waiting', status: 'waiting', cards: [], revision: 'waiting', readAt: new Date().toISOString(), controls: {} };
     const data = createReader(dir)();
     const m = manifest(dir);
+    data.worktree = m.worktree || null;
     const turns = [{dir, data}];
     const seen = new Set([dir]);
     let prior = m.priorRunDir;
@@ -109,5 +111,6 @@ export function createController(mode, directory, runtime = {}) {
     catch(e) { cancelling = null; throw new Error('Cancellation request failed. Refresh to check the task status.'); }
     return snapshot();
   }
-  return { snapshot, resume, cancel };
+  function diff({runId}) { return {runId, ...readTaskDiff(manifest(target(runId)))}; }
+  return { snapshot, resume, cancel, diff };
 }

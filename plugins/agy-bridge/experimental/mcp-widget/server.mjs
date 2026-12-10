@@ -260,10 +260,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path3) {
-  if (!path3)
+function getElementAtPath(obj, path4) {
+  if (!path4)
     return obj;
-  return path3.reduce((acc, key) => acc?.[key], obj);
+  return path4.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -522,11 +522,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path3, issues) {
+function prefixIssues(path4, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path3);
+    iss.path.unshift(path4);
     return iss;
   });
 }
@@ -1059,16 +1059,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path3 = []) => {
+  const processError = (error63, path4 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path3, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path4, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
       } else {
-        const fullpath = [...path3, ...issue2.path];
+        const fullpath = [...path4, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -1107,17 +1107,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result2 = { errors: [] };
-  const processError = (error63, path3 = []) => {
+  const processError = (error63, path4 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path3, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path4, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path4, ...issue2.path]);
       } else {
-        const fullpath = [...path3, ...issue2.path];
+        const fullpath = [...path4, ...issue2.path];
         if (fullpath.length === 0) {
           result2.errors.push(mapper(issue2));
           continue;
@@ -1156,8 +1156,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path3 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path3) {
+  const path4 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path4) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -19351,13 +19351,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path3 = ref.slice(1).split("/").filter(Boolean);
-  if (path3.length === 0) {
+  const path4 = ref.slice(1).split("/").filter(Boolean);
+  if (path4.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path3[0] === defsKey) {
-    const key = path3[1] === void 0 ? void 0 : decodeJSONPointerSegment(path3[1]);
+  if (path4[0] === defsKey) {
+    const key = path4[1] === void 0 ? void 0 : decodeJSONPointerSegment(path4[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -23682,8 +23682,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path3) {
-      let input2 = path3;
+    function removeDotSegments(path4) {
+      let input2 = path4;
       const output2 = [];
       let nextSlash = -1;
       let len = 0;
@@ -23757,11 +23757,11 @@ var require_utils = __commonJS({
       }
       return output2.join("");
     }
-    function removeDotSegmentsRelative(path3) {
-      if (path3 === "" || path3[0] === "/") {
-        return removeDotSegments(path3);
+    function removeDotSegmentsRelative(path4) {
+      if (path4 === "" || path4[0] === "/") {
+        return removeDotSegments(path4);
       }
-      const segments = path3.split("/");
+      const segments = path4.split("/");
       const last = segments.length - 1;
       const output2 = [];
       let trailingDirectory = false;
@@ -24124,8 +24124,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path3 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path3 && path3 !== "/" ? path3 : void 0;
+        const path4 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path4 && path4 !== "/" ? path4 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -27662,12 +27662,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f2;
     };
-    function addFormats(ajv, list, fs4, exportName) {
+    function addFormats(ajv, list, fs5, exportName) {
       var _a3;
       var _b;
       (_a3 = (_b = ajv.opts.code).formats) !== null && _a3 !== void 0 ? _a3 : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f2 of list)
-        ajv.addFormat(f2, fs4[f2]);
+        ajv.addFormat(f2, fs5[f2]);
     }
     module.exports = exports = formatsPlugin;
     Object.defineProperty(exports, "__esModule", { value: true });
@@ -27676,7 +27676,7 @@ var require_dist = __commonJS({
 });
 
 // experimental/mcp-widget/server.mjs
-import fs3 from "node:fs/promises";
+import fs4 from "node:fs/promises";
 
 // experimental/mcp-widget/node_modules/zod/v3/helpers/util.js
 var util;
@@ -28052,8 +28052,8 @@ function getErrorMap() {
 
 // experimental/mcp-widget/node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path3, errorMaps, issueData } = params;
-  const fullPath = [...path3, ...issueData.path || []];
+  const { data, path: path4, errorMaps, issueData } = params;
+  const fullPath = [...path4, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -28168,11 +28168,11 @@ var errorUtil;
 
 // experimental/mcp-widget/node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path3, key) {
+  constructor(parent, value, path4, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path3;
+    this._path = path4;
     this._key = key;
   }
   get path() {
@@ -31736,11 +31736,11 @@ function normalizeObjectSchema(schema) {
   }
   return void 0;
 }
-function getDotPath(path3) {
-  if (path3.length === 0) {
+function getDotPath(path4) {
+  if (path4.length === 0) {
     return "object root";
   }
-  return path3.reduce((acc, seg, index) => {
+  return path4.reduce((acc, seg, index) => {
     if (index === 0) {
       return String(seg);
     }
@@ -37474,8 +37474,8 @@ function N3(Z, $, J, X, V) {
 }
 
 // experimental/mcp-widget/controller.mjs
-import fs2 from "node:fs";
-import path2 from "node:path";
+import fs3 from "node:fs";
+import path3 from "node:path";
 import crypto2 from "node:crypto";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -37552,6 +37552,47 @@ function createReader(directory) {
   };
 }
 
+// bin/worktree.mjs
+import fs2 from "node:fs";
+import path2 from "node:path";
+import { spawnSync } from "node:child_process";
+function git(cwd, args2, { bounded = false } = {}) {
+  const r2 = spawnSync("git", ["-c", "core.fsmonitor=false", "-C", cwd, ...args2], { encoding: "utf8", windowsHide: true, timeout: 15e3, maxBuffer: 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
+  if (bounded && r2.error?.code === "ENOBUFS") return { text: (r2.stdout || "").slice(0, 1024 * 1024), truncated: true };
+  if (r2.error || r2.status !== 0) throw new Error(`Git ${args2[0]} failed: ${r2.error?.message || r2.stderr?.trim() || r2.status}`);
+  return bounded ? { text: r2.stdout, truncated: false } : r2.stdout.trim();
+}
+var real = (p2) => fs2.realpathSync.native(p2);
+function inside(root, p2) {
+  const rel = path2.relative(root, p2);
+  return !path2.isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + path2.sep);
+}
+function validateTaskWorktree(worktree, cwd) {
+  if (!worktree?.path || !worktree.sourceRepo || !/^[0-9a-f]{40,64}$/.test(worktree.baseCommit || "")) throw new Error("Invalid worktree metadata.");
+  const target = real(worktree.path);
+  if (target !== real(git(target, ["rev-parse", "--show-toplevel"]))) throw new Error("Worktree was replaced or moved.");
+  if (real(git(target, ["rev-parse", "--path-format=absolute", "--git-common-dir"])) !== real(git(worktree.sourceRepo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]))) throw new Error("Worktree belongs to another repository.");
+  const listed = git(worktree.sourceRepo, ["worktree", "list", "--porcelain", "-z"]).split("\0").filter((x) => x.startsWith("worktree ")).flatMap((x) => {
+    try {
+      return [real(x.slice(9))];
+    } catch {
+      return [];
+    }
+  });
+  if (!listed.includes(target)) throw new Error("Worktree is no longer registered.");
+  if (git(target, ["symbolic-ref", "--short", "HEAD"]) !== worktree.branch) throw new Error("Worktree branch changed; inspect it before resuming.");
+  if (!inside(target, real(cwd))) throw new Error("Run directory escaped its worktree.");
+  return target;
+}
+function readTaskDiff(manifest) {
+  if (!manifest.worktree) throw new Error("This run does not use an isolated worktree.");
+  const root = validateTaskWorktree(manifest.worktree, manifest.cwd);
+  const patch = git(root, ["diff", "--no-ext-diff", "--no-textconv", "--no-color", manifest.worktree.baseCommit, "--"], { bounded: true });
+  const status = git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], { bounded: true });
+  const summary = git(root, ["diff", "--no-ext-diff", "--no-textconv", "--stat", manifest.worktree.baseCommit, "--"], { bounded: true });
+  return { worktree: manifest.worktree, patch: patch.text, summary: summary.text, status: status.text.split("\0").filter(Boolean), truncated: patch.truncated || status.truncated || summary.truncated, readAt: (/* @__PURE__ */ new Date()).toISOString(), note: "Tracked changes are compared with the task base, including commits, staged and unstaged edits. Untracked files are listed only. This is a live snapshot, not acceptance evidence." };
+}
+
 // experimental/mcp-widget/controller.mjs
 var bridge = fileURLToPath(new URL("../../bin/agy-bridge.mjs", import.meta.url));
 var alive = (pid) => {
@@ -37565,23 +37606,23 @@ var alive = (pid) => {
 };
 var invoke = promisify(execFile);
 function createController(mode, directory, runtime = {}) {
-  const configured = fs2.realpathSync(directory);
-  const root = mode === "--runs-root" ? configured : path2.dirname(configured);
+  const configured = fs3.realpathSync(directory);
+  const root = mode === "--runs-root" ? configured : path3.dirname(configured);
   let selected = mode === "--run-dir" ? configured : null;
   let pending = null, error62 = null, cancelling = null;
   const receipts = /* @__PURE__ */ new Map();
   function current() {
     if (selected) return selected;
-    return fs2.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => path2.join(root, e.name)).filter((p2) => fs2.realpathSync(p2) === p2 && fs2.existsSync(path2.join(p2, "manifest.json"))).sort((a, b) => fs2.statSync(b).birthtimeMs - fs2.statSync(a).birthtimeMs)[0];
+    return fs3.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => path3.join(root, e.name)).filter((p2) => fs3.realpathSync(p2) === p2 && fs3.existsSync(path3.join(p2, "manifest.json"))).sort((a, b) => fs3.statSync(b).birthtimeMs - fs3.statSync(a).birthtimeMs)[0];
   }
   function manifest(dir) {
-    if (fs2.realpathSync(dir) !== dir) throw new Error("Linked run directories are not supported");
-    const file2 = path2.join(dir, "manifest.json");
-    if (fs2.realpathSync(file2) !== file2) throw new Error("Linked manifests are not supported");
-    return JSON.parse(fs2.readFileSync(file2, "utf8"));
+    if (fs3.realpathSync(dir) !== dir) throw new Error("Linked run directories are not supported");
+    const file2 = path3.join(dir, "manifest.json");
+    if (fs3.realpathSync(file2) !== file2) throw new Error("Linked manifests are not supported");
+    return JSON.parse(fs3.readFileSync(file2, "utf8"));
   }
   function snapshot() {
-    if (pending && fs2.existsSync(path2.join(pending.dir, "manifest.json"))) {
+    if (pending && fs3.existsSync(path3.join(pending.dir, "manifest.json"))) {
       selected = pending.dir;
       pending = null;
     }
@@ -37589,12 +37630,13 @@ function createController(mode, directory, runtime = {}) {
     if (!dir) return { runId: "waiting", status: "waiting", cards: [], revision: "waiting", readAt: (/* @__PURE__ */ new Date()).toISOString(), controls: {} };
     const data = createReader(dir)();
     const m2 = manifest(dir);
+    data.worktree = m2.worktree || null;
     const turns = [{ dir, data }];
     const seen = /* @__PURE__ */ new Set([dir]);
     let prior = m2.priorRunDir;
     while (prior && turns.length < 30) {
-      prior = path2.resolve(prior);
-      if (path2.dirname(prior) !== root || seen.has(prior) || !fs2.existsSync(prior) || fs2.realpathSync(prior) !== prior) break;
+      prior = path3.resolve(prior);
+      if (path3.dirname(prior) !== root || seen.has(prior) || !fs3.existsSync(prior) || fs3.realpathSync(prior) !== prior) break;
       const pm = manifest(prior);
       if (pm.conversationId !== m2.conversationId || pm.cwd !== m2.cwd) break;
       seen.add(prior);
@@ -37631,17 +37673,17 @@ function createController(mode, directory, runtime = {}) {
     if (!snapshot().controls.canResume) throw new Error("Only a completed, inactive conversation can be resumed.");
     const m2 = manifest(from);
     const id = crypto2.randomUUID();
-    const submission = path2.join(from, "widget-submissions");
-    fs2.mkdirSync(submission, { recursive: true });
-    if (fs2.realpathSync(submission) !== submission) throw new Error("Linked submission directories are not supported");
-    const prompt = path2.join(submission, `${id}.txt`);
-    fs2.writeFileSync(prompt, text, { flag: "wx", encoding: "utf8" });
-    const dir = path2.join(root, `widget-${Date.now()}-${id}`);
+    const submission = path3.join(from, "widget-submissions");
+    fs3.mkdirSync(submission, { recursive: true });
+    if (fs3.realpathSync(submission) !== submission) throw new Error("Linked submission directories are not supported");
+    const prompt = path3.join(submission, `${id}.txt`);
+    fs3.writeFileSync(prompt, text, { flag: "wx", encoding: "utf8" });
+    const dir = path3.join(root, `widget-${Date.now()}-${id}`);
     const args2 = [bridge, "resume", "--from-run", from, "--cwd", m2.cwd, "--prompt-file", prompt, "--run-dir", dir, "--no-window"];
     for (const [flag, value] of [["--agy", m2.command], ["--state-dir", m2.stateDir], ["--model", m2.requestedModel], ["--agent", m2.requestedAgent], ["--effort", m2.effort], ["--mode", m2.executionMode]]) if (value) args2.push(flag, value);
     pending = { dir };
     error62 = null;
-    const log = fs2.openSync(path2.join(submission, `${id}.log`), "wx");
+    const log = fs3.openSync(path3.join(submission, `${id}.log`), "wx");
     try {
       const child = (runtime.spawn || spawn)(process.execPath, args2, { shell: false, windowsHide: true, detached: true, stdio: ["ignore", log, log] });
       await new Promise((resolve, reject) => {
@@ -37650,7 +37692,7 @@ function createController(mode, directory, runtime = {}) {
       });
       receipts.set(requestId, { runId, text });
       child.once("exit", (code) => {
-        if (pending?.dir === dir && !fs2.existsSync(path2.join(dir, "manifest.json"))) {
+        if (pending?.dir === dir && !fs3.existsSync(path3.join(dir, "manifest.json"))) {
           pending = null;
           error62 = `AGY launch ended before creating a run (exit ${code}). Inspect submission logs.`;
         }
@@ -37661,7 +37703,7 @@ function createController(mode, directory, runtime = {}) {
       error62 = e.message;
       throw e;
     } finally {
-      fs2.closeSync(log);
+      fs3.closeSync(log);
     }
     return snapshot();
   }
@@ -37678,7 +37720,10 @@ function createController(mode, directory, runtime = {}) {
     }
     return snapshot();
   }
-  return { snapshot, resume, cancel };
+  function diff({ runId }) {
+    return { runId, ...readTaskDiff(manifest(target(runId))) };
+  }
+  return { snapshot, resume, cancel, diff };
 }
 
 // experimental/mcp-widget/server.mjs
@@ -37686,7 +37731,7 @@ var args = process.argv.slice(2);
 if (args.length !== 2 || !["--run-dir", "--runs-root"].includes(args[0])) throw new Error("Usage: node server.mjs --run-dir <existing-run> | --runs-root <dedicated-runs-folder>");
 var controller = createController(args[0], args[1]);
 var server = new McpServer({ name: "agy-transcript-experiment", version: "0.1.0" });
-var uri = "ui://agy-bridge/task-panel-v2.html";
+var uri = "ui://agy-bridge/task-panel-v7.html";
 var annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 var result = (snapshot = controller.snapshot()) => {
   return { content: [{ type: "text", text: `AGY run ${snapshot.runId}: ${snapshot.status}. ${snapshot.cards.length} transcript cards.` }], structuredContent: snapshot };
@@ -37705,6 +37750,20 @@ var action = (fn) => async (input2) => {
     return { isError: true, content: [{ type: "text", text: e.message }] };
   }
 };
+K3(server, "read_agy_diff", {
+  title: "Read AGY worktree diff",
+  description: "Read tracked changes against the isolated task base and list untracked files. Does not apply, commit or clean changes.",
+  inputSchema: { runId: external_exports.string() },
+  annotations,
+  _meta: { ui: { visibility: ["app"] } }
+}, async (input2) => {
+  try {
+    const data = controller.diff(input2);
+    return { content: [{ type: "text", text: "Worktree diff snapshot" }], structuredContent: data };
+  } catch (e) {
+    return { isError: true, content: [{ type: "text", text: e.message }] };
+  }
+});
 K3(server, "resume_agy_task", {
   title: "Continue AGY conversation",
   description: "Send the exact entered message to AGY in a new CLI turn, preserving workspace and conversation. Only completed inactive runs can resume.",
@@ -37730,7 +37789,7 @@ N3(server, uri, uri, { mimeType: p }, async () => ({
   contents: [{
     uri,
     mimeType: p,
-    text: await fs3.readFile(new URL("./dist/widget.html", import.meta.url), "utf8"),
+    text: await fs4.readFile(new URL("./dist/widget.html", import.meta.url), "utf8"),
     _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: true } }
   }]
 }));

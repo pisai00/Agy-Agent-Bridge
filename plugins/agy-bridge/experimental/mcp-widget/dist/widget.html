@@ -1,13 +1,21 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AGY Task</title>
 <style>
-:root{color-scheme:light dark;font:13px/1.6 system-ui;color:light-dark(#27272a,#e4e4e7);background:light-dark(#fafafa,#18181b)}*{box-sizing:border-box}html{height:100%;overflow:hidden}body{margin:0;padding:18px;max-width:1100px;margin-inline:auto;height:var(--panel-height,100dvh);display:flex;flex-direction:column;overflow:hidden}body>*{flex-shrink:0}h1{font-size:18px;margin:0}.top,.controls,.composer-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}.identity{display:flex;align-items:center;gap:10px}.avatar{background:#6b59b8;color:#fff;border-radius:10px;padding:8px;font-weight:700}.label{font-size:10px;letter-spacing:1.3px;opacity:.6}#session{font:10px monospace;opacity:.55;overflow-wrap:anywhere;margin:6px 0}.controls{margin:14px 0;font-size:11px}#status{border:1px solid #8884;border-radius:20px;padding:3px 10px}button{font:inherit;cursor:pointer;border:1px solid #8885;border-radius:8px;padding:6px 12px;background:light-dark(#fff,#27272a);color:inherit}button:disabled{opacity:.4;cursor:default}#send{background:#7160c4;color:#fff;border:0}#cancel{color:light-dark(#a52e38,#ff9ba3)}#thread{flex:1 1 0;min-height:0;overflow:auto;scrollbar-width:thin;padding-right:6px}article{padding:14px 0;border-bottom:1px solid #8882}article.user{padding:12px;margin:12px 0 12px 24px;border:1px solid #8883;border-radius:12px;background:light-dark(#f0edf9,#272333)}article header{font-size:11px;font-weight:650;margin-bottom:6px;display:flex;justify-content:space-between}.badge{font-size:10px;color:#9b8add}.message{white-space:pre-wrap;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.6 ui-monospace,monospace;max-height:230px;overflow:auto;padding:10px;border-radius:6px;background:#8881}summary{cursor:pointer;font-size:12px}details.tool{border:1px solid #8883;border-radius:8px;padding:10px}.error{color:#ed8796}textarea{resize:vertical;width:100%;min-height:78px;max-height:240px;background:transparent;color:inherit;border:0;outline:none;font:inherit;padding:10px}.composer{border:1px solid #8885;border-radius:12px;margin-top:14px}.composer:focus-within{border-color:#9281df}.composer-actions{padding:6px 10px;font-size:10px}.composer-actions span{opacity:.6}#connection,#notice{font-size:11px;margin-top:8px;overflow-wrap:anywhere}#connection{opacity:.55}#notice{color:light-dark(#725315,#e2c17b)}footer{font-size:10px;opacity:.5;margin-top:8px}.empty{opacity:.6;padding:40px 10px;text-align:center}
-#notice:empty{display:none}@media(max-height:450px){body{padding:10px}.controls{margin:6px 0}.composer{margin-top:6px}textarea{min-height:44px;max-height:100px}footer{display:none}}
-</style>
-<div class="top"><div class="identity"><div class="avatar">A</div><div><div class="label">EXTERNAL AGENT</div><h1>AGY task</h1></div></div><button id="refresh" disabled aria-label="Refresh task">↻ Refresh</button></div>
-<div id="session"></div><div class="controls"><span id="status">Connecting</span><label><input id="live" type="checkbox" checked>Auto refresh</label><button id="cancel" disabled>Cancel task</button></div>
+:root{color-scheme:light dark;font:13px/1.6 system-ui;color:light-dark(#27272a,#e4e4e7);background:light-dark(#fafafa,#18181b)}*{box-sizing:border-box}html{height:100%;overflow:hidden}body{margin:0;padding:12px;max-width:1100px;margin-inline:auto;height:var(--panel-height,100dvh);display:flex;flex-direction:column;overflow:hidden}body>*{flex-shrink:0}h1{font-size:18px;margin:0}.top,.controls,.composer-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}.identity{display:flex;align-items:center;gap:10px}.avatar{background:#6b59b8;color:#fff;border-radius:10px;padding:8px;font-weight:700}.label{font-size:10px;letter-spacing:1.3px;opacity:.6}#session{font:10px monospace;opacity:.55;overflow-wrap:anywhere;margin:6px 0}.controls{margin:8px 0;font-size:11px}#status{border:1px solid #8884;border-radius:20px;padding:3px 10px}button{font:inherit;cursor:pointer;border:1px solid #8885;border-radius:8px;padding:6px 12px;background:light-dark(#fff,#27272a);color:inherit}button:disabled{opacity:.4;cursor:default}#send{background:#7160c4;color:#fff;border:0}#cancel{color:light-dark(#a52e38,#ff9ba3)}#thread{flex:1 1 0;min-height:0;overflow:auto;scrollbar-width:thin;padding-right:6px}article{padding:14px 0;border-bottom:1px solid #8882}article.user{padding:12px;margin:12px 0 12px 24px;border:1px solid #8883;border-radius:12px;background:light-dark(#f0edf9,#272333)}article header{font-size:11px;font-weight:650;margin-bottom:6px;display:flex;justify-content:space-between}.badge{font-size:10px;color:#9b8add}.message{white-space:pre-wrap;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.6 ui-monospace,monospace;max-height:230px;overflow:auto;padding:10px;border-radius:6px;background:#8881}summary{cursor:pointer;font-size:12px}details.tool{border:1px solid #8883;border-radius:8px;padding:10px}.error{color:#ed8796}textarea{resize:vertical;width:100%;min-height:56px;max-height:240px;background:transparent;color:inherit;border:0;outline:none;font:inherit;padding:10px}.composer{border:1px solid #8885;border-radius:12px;margin-top:8px}.composer:focus-within{border-color:#9281df}.composer-actions{padding:6px 10px;font-size:10px}.composer-actions span{opacity:.6}#connection,#notice{font-size:11px;margin-top:8px;overflow-wrap:anywhere}#connection{opacity:.55}#notice{color:light-dark(#725315,#e2c17b)}footer{font-size:10px;opacity:.5;margin-top:8px}.empty{opacity:.6;padding:40px 10px;text-align:center}
+[hidden]{display:none!important}.view-tabs{display:flex;gap:8px;margin-bottom:8px}#workspace{font:10px monospace;overflow-wrap:anywhere;max-height:65px;overflow:auto;opacity:.7}#diff-panel{flex:1 1 0;min-height:0;overflow:auto}#diff-output{max-height:none;margin:0}#notice:empty,#connection:empty,#diff-info:empty{display:none}@media(max-height:450px){body{padding:10px}.controls{margin:6px 0}.composer{margin-top:6px}textarea{min-height:44px;max-height:100px}footer{display:none}}
+
+html body{background:light-dark(#fafafa,#18181b)!important;color:light-dark(#27272a,#e4e4e7)!important}
+#workspace{max-height:none;opacity:1;margin-bottom:12px;border:1px solid #8883;border-radius:8px;padding:7px 10px}#workspace summary{font:11px ui-monospace,monospace;overflow-wrap:anywhere}#workspace-details{font:10px/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto;margin-top:8px;opacity:.65}
+.view-tabs{border-bottom:1px solid #8883;gap:4px;margin-bottom:12px}.view-tabs button{border:0;border-radius:0;background:transparent;padding:8px 12px;border-bottom:2px solid transparent}.view-tabs button[aria-pressed=true]{border-bottom-color:#9281df;color:light-dark(#5943a2,#bcafff);font-weight:600}
+#diff-panel{display:flex;flex-direction:column;overflow:hidden}.diff-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px}.diff-toolbar strong{font-size:12px}#diff-info{font-size:10px;opacity:.65;margin:6px 0 10px}.diff-layout{display:flex;flex-direction:column;min-height:0;flex:1;gap:10px}#diff-files{flex:0 0 auto;max-height:150px;overflow:auto;border:1px solid #8883;border-radius:8px}.diff-file{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;border-radius:0;background:transparent;padding:8px 10px}.diff-file+.diff-file{border-top:1px solid #8882}.diff-file[aria-pressed=true]{background:light-dark(#eeeafa,#302a44);box-shadow:inset 3px 0 #9281df}.file-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:11px ui-monospace,monospace}.file-kind{font-size:10px;opacity:.6}.file-counts{display:flex;gap:7px;font:10px ui-monospace,monospace}.added-count{color:light-dark(#177245,#8ad6a5)}.removed-count{color:light-dark(#b13242,#f5a0a8)}.diff-preview{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;border:1px solid #8883;border-radius:8px;overflow:hidden}.diff-heading{padding:9px 12px;border-bottom:1px solid #8883;display:flex;flex-direction:column;gap:2px}.diff-heading strong{font:12px ui-monospace,monospace;overflow-wrap:anywhere}.diff-heading span{font-size:10px;opacity:.6}#diff-output{flex:1;min-height:0;overflow:auto;border-radius:0;padding:0;background:transparent;font:11px/1.8 ui-monospace,Consolas,monospace}.diff-line{display:flex;min-width:100%;width:max-content;white-space:pre;min-height:20px}.line-number{width:4ch;flex:0 0 4ch;text-align:right;padding-right:1ch;opacity:.45;user-select:none}.line-sign{width:3ch;flex:0 0 3ch;text-align:center;user-select:none}.line-code{padding-right:16px;tab-size:4}.diff-line.add{background:light-dark(#e4f4e9,#163a2b);color:light-dark(#175735,#b2e9c6)}.diff-line.remove{background:light-dark(#fce8e9,#422329);color:light-dark(#8b2735,#f4bdc3)}.diff-line.hunk{background:light-dark(#edf0fa,#262d42);color:light-dark(#53628e,#aebce6);font-size:10px}.diff-line.meta{opacity:.65}
+@media(min-width:850px){.diff-layout{flex-direction:row}#diff-files{flex:0 0 240px;max-height:none}.file-kind{display:none}}
+
++.top{gap:8px;margin-bottom:10px;min-height:32px}.top h1{font-size:14px;flex-shrink:0}#status{font-size:11px;border:0;padding:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.7}.task-actions{display:flex;gap:4px;margin-left:auto;flex-shrink:0}.icon-button,.auto-toggle{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;font-size:17px;border:1px solid #8883;border-radius:7px;background:transparent;cursor:pointer}.auto-toggle{position:relative}.auto-toggle input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}.auto-toggle:has(input:checked){background:light-dark(#eeeafa,#302a44);color:light-dark(#5943a2,#bcafff);border-color:#9281df}.auto-toggle:has(input:focus-visible){outline:2px solid #9281df;outline-offset:2px}.icon-button:focus-visible{outline:2px solid #9281df;outline-offset:2px}
++</style>
+<div class="top"><h1>AGY</h1><span id="status" role="status">Connecting</span><div class="task-actions"><button id="refresh" class="icon-button" disabled aria-label="Refresh task" title="Refresh task">↻</button><label class="auto-toggle" title="Auto refresh"><input id="live" type="checkbox" aria-label="Auto refresh" checked><span aria-hidden="true">⟳</span></label><button id="cancel" class="icon-button" disabled aria-label="Cancel task" title="Cancel task">■</button></div></div>
+<details id="workspace" hidden><summary id="workspace-summary"></summary><div id="workspace-details"></div></details><div class="view-tabs"><button id="show-chat" type="button" aria-pressed="true">Conversation</button><button id="show-diff" type="button" aria-pressed="false" disabled>Worktree diff</button></div><section id="diff-panel" hidden aria-label="Worktree changes"><div class="diff-toolbar"><strong id="diff-total">Changes</strong><button id="refresh-diff" type="button">↻ Refresh diff</button></div><p id="diff-info" role="status"></p><div class="diff-layout"><nav id="diff-files" aria-label="Changed files"></nav><div class="diff-preview"><div class="diff-heading"><strong id="diff-filename">Changes</strong><span id="diff-kind"></span></div><div id="diff-output" role="region" aria-label="File diff" tabindex="0"></div></div></div></section>
 <div id="thread" role="log" aria-label="AGY conversation"></div>
 <form id="composer" class="composer"><textarea id="message" aria-label="Message to AGY" placeholder="Continue this conversation…" maxlength="1048576"></textarea><div class="composer-actions"><span>Ctrl / ⌘ + Enter to send</span><button id="send" type="submit" disabled>Send to AGY ↑</button></div></form>
-<div id="notice" role="alert"></div><div id="connection" role="status">Connecting to MCP host…</div><footer>AGY Bridge · CLI backend · Cancel stops the local process; remote termination is unverified.</footer>
+<div id="notice" role="alert"></div><div id="connection" role="status">Connecting to MCP host…</div>
 <script type="module">var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
@@ -23758,6 +23766,76 @@ var i = class _i extends _ {
   }
 };
 
+// experimental/mcp-widget/diff.mjs
+function gitPath(value) {
+  if (!value.startsWith('"')) return value;
+  const bytes = [];
+  for (let i2 = 1; i2 < value.length - 1; i2++) {
+    if (value[i2] === "\\") {
+      const octal = value.slice(i2 + 1).match(/^[0-7]{1,3}/);
+      if (octal) {
+        bytes.push(parseInt(octal[0], 8));
+        i2 += octal[0].length;
+        continue;
+      }
+      const c = value[++i2];
+      bytes.push(...new TextEncoder().encode({ n: "\n", t: "	", r: "\r", b: "\b", f: "\f", v: "\v", a: "\x07" }[c] ?? c));
+    } else {
+      const cp = value.codePointAt(i2), c = String.fromCodePoint(cp);
+      bytes.push(...new TextEncoder().encode(c));
+      if (cp > 65535) i2++;
+    }
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+function parseDiff(patch = "", status = []) {
+  const files = [];
+  let file2, oldLine = 0, newLine = 0, inHunk = false;
+  for (const line of patch.split("\n")) {
+    if (line.startsWith("diff --git ")) {
+      const raw = line.slice(11), split = raw.lastIndexOf(" b/");
+      const quoted = raw.match(/ ("b\/.*")$/);
+      const name = quoted ? gitPath(quoted[1]).slice(2) : split >= 0 ? raw.slice(split + 3) : raw;
+      file2 = { name, kind: "Modified", added: 0, removed: 0, lines: [] };
+      files.push(file2);
+      inHunk = false;
+      continue;
+    }
+    if (!file2) continue;
+    const hunk = line.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (hunk) {
+      oldLine = +hunk[1];
+      newLine = +hunk[2];
+      inHunk = true;
+      file2.lines.push({ kind: "hunk", text: line });
+      continue;
+    }
+    if (inHunk) {
+      if (line.startsWith("+")) {
+        file2.added++;
+        file2.lines.push({ kind: "add", newLine: newLine++, text: line.slice(1) });
+      } else if (line.startsWith("-")) {
+        file2.removed++;
+        file2.lines.push({ kind: "remove", oldLine: oldLine++, text: line.slice(1) });
+      } else if (line.startsWith(" ")) file2.lines.push({ kind: "context", oldLine: oldLine++, newLine: newLine++, text: line.slice(1) });
+      else if (line.startsWith("\\")) file2.lines.push({ kind: "meta", text: line });
+      continue;
+    }
+    if (line.startsWith("new file mode")) file2.kind = "Added";
+    if (line.startsWith("deleted file mode")) file2.kind = "Deleted";
+    if (line.startsWith("rename from ")) {
+      file2.kind = "Renamed";
+      file2.previousName = gitPath(line.slice(12));
+    }
+    if (line.startsWith("rename to ")) file2.name = gitPath(line.slice(10));
+    if (line.startsWith("+++ ") && line.slice(4) !== "/dev/null") file2.name = gitPath(line.slice(4)).slice(2);
+    if (line.startsWith("--- ") && file2.kind === "Deleted") file2.name = gitPath(line.slice(4)).slice(2);
+    if (/^(Binary files|GIT binary patch|old mode|new mode|similarity index)/.test(line)) file2.lines.push({ kind: "meta", text: line });
+  }
+  for (const entry of status) if (entry.startsWith("?? ")) files.push({ name: entry.slice(3), kind: "Untracked", added: 0, removed: 0, lines: [] });
+  return files;
+}
+
 // experimental/mcp-widget/widget.mjs
 var app = new i({ name: "AGY Task", version: "0.2.0" });
 var $ = (s) => document.querySelector(s);
@@ -23770,6 +23848,85 @@ var acting = false;
 var connected = false;
 var request;
 var drafts = /* @__PURE__ */ new Map();
+var diffView = false;
+var diffBusy = false;
+var diffFiles = [];
+var selectedFile;
+function selectFile(name) {
+  selectedFile = name;
+  for (const button of $("#diff-files").children) button.setAttribute("aria-pressed", String(button.dataset.file === name));
+  const file2 = diffFiles.find((f2) => f2.name === name);
+  $("#diff-output").replaceChildren();
+  $("#diff-filename").textContent = file2?.name || "Changes";
+  $("#diff-kind").textContent = file2 ? `${file2.kind}${file2.previousName ? ` \xB7 from ${file2.previousName}` : ""}` : "";
+  if (!file2) return;
+  if (!file2.lines.length) {
+    $("#diff-output").append(element("div", file2.kind === "Untracked" ? "Untracked file \xB7 Content is not included in this preview." : "No text changes \xB7 Metadata-only change.", "empty"));
+    return;
+  }
+  for (const line of file2.lines.slice(0, 4e3)) {
+    const row = element("div", void 0, `diff-line ${line.kind}`);
+    row.append(element("span", line.oldLine ?? "", "line-number"), element("span", line.newLine ?? "", "line-number"), element("span", line.kind === "add" ? "+" : line.kind === "remove" ? "-" : "", "line-sign"), element("span", line.text, "line-code"));
+    $("#diff-output").append(row);
+  }
+  if (file2.lines.length > 4e3) $("#diff-output").append(element("div", "Preview limited to 4,000 lines for this file. Use CLI diff to inspect more.", "empty"));
+  $("#diff-output").scrollTop = 0;
+}
+function renderDiff(data) {
+  diffFiles = parseDiff(data.patch, data.status);
+  $("#diff-files").replaceChildren();
+  for (const file2 of diffFiles) {
+    const button = element("button", void 0, "diff-file");
+    button.type = "button";
+    button.dataset.file = file2.name;
+    button.append(element("span", file2.name, "file-name"), element("span", file2.kind, "file-kind"));
+    const counts = element("span", void 0, "file-counts");
+    if (file2.kind !== "Untracked") counts.append(element("span", `+${file2.added}`, "added-count"), element("span", `\u2212${file2.removed}`, "removed-count"));
+    button.append(counts);
+    button.addEventListener("click", () => selectFile(file2.name));
+    $("#diff-files").append(button);
+  }
+  $("#diff-total").textContent = `${diffFiles.length} changed ${diffFiles.length === 1 ? "file" : "files"}`;
+  $("#diff-info").textContent = data.truncated ? "Partial output: use Git for the full diff." : "";
+  $("#refresh-diff").title = `Last updated ${new Date(data.readAt).toLocaleTimeString()} \xB7 Compared with task start`;
+  selectFile(diffFiles.some((f2) => f2.name === selectedFile) ? selectedFile : diffFiles[0]?.name);
+  if (!diffFiles.length) $("#diff-output").append(element("div", data.truncated ? "Preview incomplete. Inspect changes with Git." : "No changes since this task started.", "empty"));
+}
+function showView(diff) {
+  diffView = diff;
+  $("#thread").hidden = diff;
+  $("#diff-panel").hidden = !diff;
+  $("#composer").hidden = diff;
+  document.body.classList.toggle("diff-mode", diff);
+  $("#show-chat").setAttribute("aria-pressed", String(!diff));
+  $("#show-diff").setAttribute("aria-pressed", String(diff));
+}
+async function loadDiff() {
+  if (diffBusy || !snapshot?.worktree) return;
+  const runId = snapshot.runId;
+  diffBusy = true;
+  $("#refresh-diff").disabled = true;
+  $("#diff-info").textContent = "Reading worktree changes\u2026";
+  $("#diff-panel").setAttribute("aria-busy", "true");
+  try {
+    const result = await app.callServerTool({ name: "read_agy_diff", arguments: { runId } });
+    if (result.isError) throw new Error(result.content?.[0]?.text || "Diff unavailable");
+    if (snapshot.runId !== runId) return;
+    renderDiff(result.structuredContent);
+  } catch (e) {
+    if (snapshot.runId === runId) $("#diff-info").textContent = `Could not load changes: ${e.message}`;
+  } finally {
+    diffBusy = false;
+    $("#refresh-diff").disabled = false;
+    $("#diff-panel").setAttribute("aria-busy", "false");
+  }
+}
+$("#show-chat").addEventListener("click", () => showView(false));
+$("#show-diff").addEventListener("click", () => {
+  showView(true);
+  void loadDiff();
+});
+$("#refresh-diff").addEventListener("click", loadDiff);
 function fitHost(context = app.getHostContext()) {
   const dims = context?.containerDimensions;
   const height = dims?.height ?? (context?.displayMode === "inline" ? Math.min(dims?.maxHeight ?? 640, 640) : void 0);
@@ -23777,6 +23934,15 @@ function fitHost(context = app.getHostContext()) {
   else document.documentElement.style.removeProperty("--panel-height");
 }
 app.onhostcontextchanged = () => fitHost();
+async function expandOnOpen() {
+  const context = app.getHostContext();
+  if (context?.displayMode === "fullscreen" || !context?.availableDisplayModes?.includes("fullscreen")) return;
+  try {
+    await app.requestDisplayMode({ mode: "fullscreen" }, { timeout: 5e3 });
+    fitHost();
+  } catch {
+  }
+}
 function element(tag, text, className) {
   const el = document.createElement(tag);
   if (text !== void 0) el.textContent = text;
@@ -23786,7 +23952,10 @@ function element(tag, text, className) {
 function controls() {
   $("#send").disabled = !connected || busy || acting || !snapshot?.controls?.canResume || !message.value.trim();
   $("#cancel").disabled = !connected || busy || acting || !snapshot?.controls?.canCancel;
-  $("#cancel").textContent = snapshot?.controls?.cancelling ? "Cancelling\u2026" : "Cancel task";
+  $("#cancel").textContent = snapshot?.controls?.cancelling ? "\u2026" : "\u25A0";
+  const cancelLabel = snapshot?.controls?.cancelling ? "Cancelling task" : "Cancel task";
+  $("#cancel").title = cancelLabel;
+  $("#cancel").setAttribute("aria-label", cancelLabel);
   $("#send").textContent = snapshot?.controls?.pending ? "Starting\u2026" : "Send to AGY \u2191";
 }
 function display(result) {
@@ -23797,10 +23966,30 @@ function display(result) {
     drafts.set(snapshot.conversationId, message.value);
     message.value = drafts.get(data.conversationId) || "";
   }
+  if (snapshot?.runId !== data.runId) {
+    diffFiles = [];
+    selectedFile = void 0;
+    $("#diff-files").replaceChildren();
+    $("#diff-output").replaceChildren();
+    $("#diff-filename").textContent = "Changes";
+    $("#diff-kind").textContent = "";
+    $("#diff-total").textContent = "";
+    $("#diff-info").textContent = "Select Refresh diff to read changes.";
+  }
   snapshot = data;
-  $("#status").textContent = `${data.controls?.cancelling ? "cancelling" : data.status.replaceAll("_", " ")} \xB7 ${data.cards.filter((c) => c.kind === "tool").length} tools`;
-  $("#connection").textContent = `Updated ${new Date(data.readAt).toLocaleTimeString()}${data.warnings ? " \xB7 Some malformed events skipped" : ""}`;
-  $("#session").textContent = data.conversationId || data.runId;
+  $("#show-diff").disabled = !data.worktree;
+  $("#workspace").hidden = !data.worktree;
+  $("#workspace-summary").textContent = data.worktree ? "Worktree details" : "";
+  $("#workspace-details").textContent = data.worktree ? `${data.worktree.branch}
+${data.worktree.path}
+Base ${data.worktree.baseCommit.slice(0, 12)}${data.worktree.sourceDirty ? "\nOriginal uncommitted changes were not copied." : ""}` : "";
+  if (!data.worktree && diffView) showView(false);
+  const state = data.controls?.cancelling ? "cancelling" : data.status;
+  const labels = { process_completed: "Completed", running: "Running", waiting: "Waiting", launching: "Starting", cancelled: "Cancelled", cancelling: "Stopping", interrupted: "Interrupted", process_failed: "Failed" };
+  $("#status").textContent = labels[state] || state.replaceAll("_", " ");
+  $("#status").title = `${state.replaceAll("_", " ")} \xB7 ${data.cards.filter((c) => c.kind === "tool").length} tools`;
+  $("#connection").textContent = data.warnings ? "Some conversation events could not be read." : "";
+  $("#refresh").title = `Refresh task \xB7 Last updated ${new Date(data.readAt).toLocaleTimeString()}`;
   if (data.controls?.error) $("#notice").textContent = data.controls.error;
   controls();
   if (revision === data.revision) return;
@@ -23820,7 +24009,8 @@ function display(result) {
       if (card.error) details.append(element("pre", JSON.stringify(card.error), "error"));
       article.append(details);
     } else {
-      article.append(element("header", card.kind === "user" ? "You / Coordinator" : "AGY"), element("div", card.text, "message"));
+      if (card.kind !== "user") article.append(element("header", "AGY"));
+      article.append(element("div", card.text, "message"));
     }
     fragment.append(article);
   }
@@ -23891,6 +24081,7 @@ try {
   connected = true;
   $("#refresh").disabled = false;
   controls();
+  void expandOnOpen();
   await update();
 } catch (e) {
   $("#connection").textContent = `Host connection failed: ${e.message}`;
