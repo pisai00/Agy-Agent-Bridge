@@ -1,0 +1,27 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "agy-bridge",
+  "version": "0.2.0",
+  "description": "Delegate to Antigravity CLI, follow task activity, resume conversations and cancel local runs.",
+  "author": {
+    "name": "pisai00",
+    "url": "https://github.com/pisai00"
+  },
+  "repository": "https://github.com/pisai00/Agy-Agent-Bridge",
+  "license": "MIT",
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "onboardingSkill": "./skills/agy-setup/SKILL.md",
+      "interface": {
+        "displayName": "AGY Bridge",
+        "shortDescription": "Run AGY tasks with a live task panel",
+        "developerName": "pisai00",
+        "category": "Developer tools",
+        "defaultPrompt": [
+          "Set up AGY Bridge and check my local prerequisites."
+        ]
+      }
+    }
+  }
+}

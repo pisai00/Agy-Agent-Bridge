@@ -11,6 +11,7 @@ Read [references/installation.md](references/installation.md) for prerequisite i
 
 ## Entry point and workflow
 
+- When installed as a marketplace plugin, read [references/plugin-installation.md](references/plugin-installation.md). The runtime and skills are already bundled: check prerequisites with the packaged launcher instead of installing duplicate standalone skills. Live verification is optional and consumes AGY quota.
 - From a checkout, use `node <checkout>/bin/agy-bridge.mjs`. For an installed copy, use `node <this-skill-directory>/scripts/agy-bridge.mjs`. Resolve absolute paths instead of relying on PATH or an assumed npm release.
 - Run `doctor` for local checks. Use `setup` from a source checkout with the host's actual skill directory; preserve the returned installed command and paths.
 - For end-to-end verification, run the installed command with `doctor --live`. This makes a real AGY request and may consume quota. Report the checks actually performed and remaining user actions.

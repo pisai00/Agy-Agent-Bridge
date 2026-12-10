@@ -20,11 +20,13 @@ test('workbench loads saved runs, renders Markdown and checks composer state wit
 }, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-workbench-test-'));
   try {
-    for (const [name, status] of [['complete', 'process_completed'], ['active', 'running'], ['failed', 'agent_failed']]) {
+    for (const [name, status] of [['history', 'process_completed'], ['complete', 'process_completed'], ['active', 'running'], ['failed', 'agent_failed']]) {
       const dir = path.join(root, name);
       fs.mkdirSync(dir);
       fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({
-        runId: name, status, conversationId: `fixture-${name}`, cwd: root,
+        runId: name, status, conversationId: `fixture-${name === 'history' ? 'complete' : name}`, cwd: root,
+        startedAt: name === 'history' ? '2026-01-01T00:00:00Z' : '2026-01-02T00:00:00Z',
+        priorRunDir: name === 'complete' ? path.join(root,'history') : null,
         runDir: dir, command: 'agy', pid: status === 'running' ? process.pid : null
       }));
       fs.writeFileSync(path.join(dir, 'prompt.txt'), `Review ${name} task`);
@@ -41,7 +43,7 @@ test('workbench loads saved runs, renders Markdown and checks composer state wit
     assert.match(output, /SmokeTest OK/);
     assert.match(output, /Card contents passed/);
     // Smoke/UI checks must not start an agent or write a submitted prompt.
-    assert.deepEqual(fs.readdirSync(root).sort(), ['active', 'complete', 'failed']);
+    assert.deepEqual(fs.readdirSync(root).sort(), ['active', 'complete', 'failed', 'history']);
     assert.deepEqual(fs.readdirSync(path.join(root, 'complete')).sort(),
       ['events.ndjson', 'manifest.json', 'prompt.txt', 'stderr.log']);
   } finally {

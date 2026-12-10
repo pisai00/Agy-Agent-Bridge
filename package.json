@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Run, resume, and inspect Antigravity CLI sessions from a coding coordinator.",
   "type": "module",
-  "scripts": { "test": "node --test" },
+  "scripts": { "test": "node --test", "build:plugin": "node scripts/build-plugin.mjs", "check:plugin": "node scripts/check-plugin.mjs" },
   "engines": { "node": ">=20" },
   "bin": { "agy-bridge": "./bin/agy-bridge.mjs" },
   "license": "MIT",

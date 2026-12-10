@@ -1,10 +1,11 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [string]$RunDir,
     [switch]$SmokeTest,
     [string]$PreviewPath,
-    [switch]$UiTest
+    [switch]$UiTest,
+    [string]$StateRoot
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,7 +20,7 @@ if ([string]::IsNullOrWhiteSpace($RunDir) -or -not (Test-Path -LiteralPath $RunD
     exit 1
 }
 
-$script:InitialRunDirPath = (Resolve-Path -LiteralPath $RunDir).ProviderPath
+$script:InitialRunDirPath = (Get-Item -LiteralPath $RunDir).FullName
 $script:RunDirPath = $script:InitialRunDirPath
 $script:ManifestPath = Join-Path $script:RunDirPath 'manifest.json'
 $script:PromptPath = Join-Path $script:RunDirPath 'prompt.txt'
@@ -45,6 +46,18 @@ if (-not $hasAnyInput) {
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 . (Join-Path $PSScriptRoot 'markdown.ps1')
 . (Join-Path $PSScriptRoot 'viewer-session.ps1')
+ . (Join-Path $PSScriptRoot 'viewer-stream.ps1')
+. (Join-Path $PSScriptRoot 'viewer-workbench.ps1')
+if (-not $StateRoot) { $StateRoot = $env:AGY_BRIDGE_VIEWER_STATE }
+if (-not $StateRoot) { $StateRoot = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.agy-bridge/workbench' }
+$script:WorkbenchRoot = [IO.Path]::GetFullPath($StateRoot)
+$script:PersistDrafts = -not ($SmokeTest -or $UiTest -or $PreviewPath)
+$script:InstanceMutex = $null
+if ($script:PersistDrafts) {
+    $script:InstanceMutex = Initialize-WorkbenchInstance -Root $script:WorkbenchRoot -RunDir $script:RunDirPath
+    if ($null -eq $script:InstanceMutex) { Write-Output 'Opened run in existing AGY Workbench.'; return }
+}
+
 
 function ConvertFrom-HexColor {
     param([string]$Hex)
@@ -369,6 +382,7 @@ $xamlText = @'
                                       Margin="0,0,12,0"
                                       VerticalAlignment="Center"/>
 
+                            <Button x:Name="StopButton" Content="Stop" Padding="10,4" Margin="0,0,8,0" IsEnabled="False"/>
                             <Button x:Name="RefreshButton" Content="Refresh" Padding="10,4"/>
                         </StackPanel>
 
@@ -393,6 +407,7 @@ $xamlText = @'
                         </StackPanel>
                     </DockPanel>
 
+                    <TextBlock x:Name="ActivityText" Foreground="#98ABA9" FontSize="11.5" Margin="0,5,0,0" TextWrapping="Wrap"/>
                     <Expander x:Name="MetadataExpander"
                               Header="Session details"
                               IsExpanded="False"
@@ -509,6 +524,8 @@ $xamlText = @'
 '@
 
 $script:Window = [System.Windows.Markup.XamlReader]::Parse($xamlText)
+$script:StopButton = $script:Window.FindName('StopButton')
+$script:ActivityText = $script:Window.FindName('ActivityText')
 $script:RootGrid = $script:Window.FindName('RootGrid')
 $script:SidebarBorder = $script:Window.FindName('SidebarBorder')
 $script:SidebarRefreshButton = $script:Window.FindName('SidebarRefreshButton')
@@ -557,6 +574,9 @@ function Get-Brush {
     return $script:BrushCache[$Hex]
 }
 
+$script:StreamCache = @{}
+$script:RunProjectionCache = @{}
+$script:CardVisualCache = @{}
 $script:ExpandedState = @{}
 $script:ScrollOffsetByRun = @{}
 $script:LastFileSigs = @{ Manifest = ''; Prompt = ''; Events = ''; Stderr = '' }
@@ -572,6 +592,11 @@ $script:ComposerFeedbackOverride = $null
 $script:RenderError = $null
 $script:UiTestSummary = $null
 $script:IsClosing = $false
+$script:DraftKey = ''
+$script:DraftMemory = @{}
+$script:LoadingDraft = $false
+$script:KnownRunDirs = @{}
+$script:KnownRunDirs[$script:RunDirPath] = $true
 
 function Get-ExpandedKey {
     param([string]$CardKey)
@@ -716,6 +741,67 @@ function New-DetailExpander {
     return $exp
 }
 
+function Save-CurrentDraft {
+    if (-not $script:DraftKey -or $script:LoadingDraft) { return }
+    $text = [string]$script:ComposerInput.Text
+    $script:DraftMemory[$script:DraftKey] = $text
+    if ($script:PersistDrafts) { Write-WorkbenchDraft $script:WorkbenchRoot $script:DraftKey $text }
+}
+
+function Load-CurrentDraft {
+    $key = Get-DraftKey $script:RunDirPath
+    if ($key -eq $script:DraftKey) { return }
+    $script:LoadingDraft = $true
+    try {
+        $script:DraftKey = $key
+        $text = ''
+        if ($script:DraftMemory.ContainsKey($key)) { $text=$script:DraftMemory[$key] }
+        elseif ($script:PersistDrafts) { $text=Read-WorkbenchDraft $script:WorkbenchRoot $key }
+        $script:ComposerInput.Text = $text
+    } finally { $script:LoadingDraft=$false }
+}
+
+function Complete-SubmittedDraft {
+    param($Launch)
+    $key=$Launch.DraftKey
+    if (-not $key) { return }
+    $text = if ($key -eq $script:DraftKey) { $script:ComposerInput.Text } else { $script:DraftMemory[$key] }
+    if ($text -ceq $Launch.OriginalText) {
+        $script:DraftMemory[$key]=''
+        if ($script:PersistDrafts) { Write-WorkbenchDraft $script:WorkbenchRoot $key '' }
+        if ($key -eq $script:DraftKey) { $script:ComposerInput.Clear() }
+    }
+}
+
+function Publish-WorkbenchState {
+    if (-not $script:PersistDrafts) { return }
+    Write-WorkbenchJson (Join-Path $script:WorkbenchRoot 'window.json') @{pid=$PID; runDir=$script:RunDirPath; updatedAt=[DateTime]::UtcNow.ToString('o')}
+}
+
+function Receive-WorkbenchRequests {
+    if (-not $script:PersistDrafts) { return }
+    foreach ($requestFile in @(Get-ChildItem -LiteralPath (Join-Path $script:WorkbenchRoot 'inbox') -Filter '*.json' | Sort-Object LastWriteTimeUtc,Name)) {
+        $request=Read-ManifestSafe $requestFile.FullName
+        if ($null -eq $request) { continue }
+        $target=[string](Get-Prop $request 'runDir')
+        try {
+            if (-not [IO.Path]::IsPathRooted($target) -or -not (Test-Path -LiteralPath (Join-Path $target 'manifest.json'))) { throw 'Requested run is unavailable.' }
+            Switch-RunDirectory $target
+            $script:MetadataExpander.Visibility='Visible'
+            $script:RefreshButton.IsEnabled=$true
+            $script:SidebarRefreshButton.IsEnabled=$true
+            $script:PollTimer.Start()
+            $script:Window.WindowState='Normal'
+            $script:Window.Show()
+            $null=$script:Window.Activate()
+            $script:Window.Topmost=$true
+            $script:Window.Topmost=$false
+            Publish-WorkbenchState
+        } catch { $script:ActivityText.Text="Open failed: $($_.Exception.Message)" }
+        Remove-Item -LiteralPath $requestFile.FullName -Force
+    }
+}
+
 function Update-PlaceholderVisibility {
     if ($null -eq $script:ComposerPlaceholder -or $null -eq $script:ComposerInput) { return }
     $hasText = -not [string]::IsNullOrEmpty($script:ComposerInput.Text)
@@ -757,6 +843,7 @@ function Apply-ComposerEligibility {
         $script:ComposerStatusText.Foreground = Get-Brush $fg
     }
     Update-PlaceholderVisibility
+    if (-not $script:LoadingDraft -and $null -ne $script:DraftTimer) { $script:DraftTimer.Stop(); $script:DraftTimer.Start() }
 }
 
 function Update-ComposerState {
@@ -851,14 +938,75 @@ function Update-StatusHeader {
     Update-ComposerState
 }
 
+function Invoke-DeleteRun {
+    param([string]$TargetDir)
+    if ($null -ne $script:PendingLaunch) { return }
+    $runs = Discover-SiblingRuns -CurrentRunDir $script:RunDirPath
+    $selected = $runs | Where-Object { $_.RunDir -eq $TargetDir } | Select-Object -First 1
+    if ($null -eq $selected) { return }
+    $message = "Delete this local run record?`n`n$($selected.Title)`n$TargetDir`n`nThe files will move to .deleted-runs beside your run folders. This is recoverable and does not delete the AGY conversation or other turns."
+    $answer = [System.Windows.MessageBox]::Show($script:Window, $message, 'Delete local run', 'YesNo', 'Warning', 'No')
+    if ($answer -ne [System.Windows.MessageBoxResult]::Yes) { return }
+    try {
+        $parent = [IO.Path]::GetDirectoryName($script:RunDirPath)
+        $null = Move-RunToDeleted -RunDir $TargetDir -AllowedParent $parent
+        if ($TargetDir -eq $script:RunDirPath) {
+            $next = $runs | Where-Object { $_.RunDir -ne $TargetDir -and [IO.Directory]::Exists($_.RunDir) } | Select-Object -First 1
+            $script:ComposerInput.Clear()
+            if ($null -ne $next) { Switch-RunDirectory -NewRunDir $next.RunDir }
+            else {
+                $script:PollTimer.Stop()
+                $script:CardsPanel.Children.Clear()
+                $script:RunsListPanel.Children.Clear()
+                $script:SidebarCountText.Text = '(0)'
+                $script:HeaderTitleText.Text = 'No saved runs'
+                $script:Window.Title = 'AGY Workbench'
+                $script:StatusText.Text = 'No runs'
+                $script:SummaryText.Text = 'Local record moved to .deleted-runs.'
+                $script:CurrentManifest = $null
+                $script:EffectiveStatus = 'unknown'
+                $script:ComposerFeedbackOverride = $null
+                $script:MetadataExpander.Visibility = 'Collapsed'
+                $script:RefreshButton.IsEnabled = $false
+                $script:SidebarRefreshButton.IsEnabled = $false
+                Update-ComposerState
+            }
+        } else { Refresh-SidebarRuns -Force }
+    } catch {
+        $null = [System.Windows.MessageBox]::Show($script:Window, $_.Exception.Message, 'Could not delete run', 'OK', 'Error')
+    }
+}
+
 function Refresh-SidebarRuns {
     param([switch]$Force)
     $runs = Discover-SiblingRuns -CurrentRunDir $script:RunDirPath
+    $allRuns = @{}
+    $script:KnownRunDirs[$script:RunDirPath] = $true
+    foreach ($dir in @($script:KnownRunDirs.Keys)) {
+        if (-not (Test-Path -LiteralPath $dir)) { $script:KnownRunDirs.Remove($dir); continue }
+        foreach ($known in (Discover-SiblingRuns -CurrentRunDir $dir)) { $allRuns[$known.RunDir]=$known }
+    }
+    $runs = @($allRuns.Values)
     $script:DiscoveredRuns = $runs
+    $groups = @{}
+    foreach ($r in $runs) {
+        $groupKey = if ($r.ConversationId) { (Normalize-WorkspacePath $r.Cwd) + '|' + $r.ConversationId } else { $r.RunDir }
+        if (-not $groups.ContainsKey($groupKey)) { $groups[$groupKey] = New-Object 'System.Collections.Generic.List[object]' }
+        $groups[$groupKey].Add($r)
+    }
+    $displayRuns = foreach ($group in $groups.Values) {
+        $ordered = Get-ConversationRuns -CurrentRunDir $group[0].RunDir
+        $latest = $ordered[-1].PSObject.Copy()
+        $latest.Title = $ordered[0].Title
+        $latest.IsCurrent = [bool]($group | Where-Object { $_.RunDir -eq $script:RunDirPath })
+        if ($ordered.Count -gt 1) { $latest.ShortStatus += " | $($ordered.Count) turns" }
+        $latest
+    }
+    $runs = @($displayRuns | Sort-Object SortTicks -Descending)
 
     $sigParts = New-Object System.Collections.Generic.List[string]
     foreach ($r in $runs) {
-        $sigParts.Add("$($r.RunDir)|$($r.Title)|$($r.Status)|$($r.TimeLabel)|$($r.IsCurrent)")
+        $sigParts.Add("$($r.RunDir)|$($r.Title)|$($r.Status)|$($r.ShortStatus)|$($r.TimeLabel)|$($r.IsCurrent)")
     }
     $sig = ($sigParts -join "`n")
     if (-not $Force -and $sig -eq $script:LastSidebarSignature) {
@@ -875,6 +1023,21 @@ function Refresh-SidebarRuns {
         $btn.Style = $itemStyle
         $btn.Tag = $run.RunDir
         $btn.ToolTip = "$($run.RunId)`n$($run.RunDir)"
+        $menu = New-Object System.Windows.Controls.ContextMenu
+        $deleteItem = New-Object System.Windows.Controls.MenuItem
+        $deleteItem.Header = 'Delete local run...'
+        $deleteItem.Tag = $run.RunDir
+        $deleteItem.ToolTip = 'Moves only the latest local turn to .deleted-runs; earlier turns are retained.'
+        $deleteItem.Add_Click({ param($sender, $e) Invoke-DeleteRun -TargetDir ([string]$sender.Tag) })
+        $null = $menu.Items.Add($deleteItem)
+        $menu.Add_Opened({
+            param($sender, $e)
+            $item = $sender.Items[0]
+            $m = Read-ManifestSafe (Join-Path ([string]$item.Tag) 'manifest.json')
+            $item.IsEnabled = ($null -eq $script:PendingLaunch -and $null -ne $m -and
+                (Get-EffectiveRunStatus $m) -in @('process_completed','process_failed','agent_failed','failed','timed_out','timeout','incomplete','interrupted','cancelled'))
+        })
+        $btn.ContextMenu = $menu
 
         $outer = New-Object System.Windows.Controls.Border
         $outer.CornerRadius = New-Object System.Windows.CornerRadius(7)
@@ -996,11 +1159,25 @@ function Add-TranscriptCard {
             $null = $script:CardsPanel.Children.Add($container)
         }
         'tool' {
-            $dotHex = if ($Card.HasError) { '#E06C75' } elseif ($Card.Badge -eq 'ACTIVE') { '#D9A441' } else { '#38B2AC' }
-            $preview = if ($Card.Summary) { $Card.Summary } else { '' }
-            $detail = if ($Card.Summary) { "$($Card.Summary)`n`n$($Card.DetailJson)" } else { $Card.DetailJson }
-            $row = New-DetailExpander -CardKey $Card.Key -HeaderText $Card.Label -DetailText $detail -DefaultExpanded $false -StatusHex $dotHex -HeaderBadge $Card.Badge -HeaderPreview $preview
-            $null = $script:CardsPanel.Children.Add($row)
+            $panel = New-Object System.Windows.Controls.StackPanel
+            $panel.Margin = New-Object System.Windows.Thickness(0,6,0,10)
+            $badge = $Card.Badge
+            if ($null -ne $Card.Duration) { $badge += (' | {0:0.00}s' -f [double]$Card.Duration) }
+            $header = New-Object System.Windows.Controls.TextBlock
+            $header.Text = "$($Card.Label)  |  $badge"
+            $header.Foreground = Get-Brush $(if ($Card.HasError) { '#E58B8B' } else { '#65B8AF' })
+            $header.Margin = New-Object System.Windows.Thickness(8,4,8,4)
+            $null=$panel.Children.Add($header)
+            if ($Card.Command) {
+                $commandBox=New-SelectableTextBox -Text $Card.Command -Monospace $true -FontSize 12
+                $commandBox.MaxHeight=90
+                $commandBox.VerticalScrollBarVisibility='Auto'
+                $null=$panel.Children.Add($commandBox)
+            }
+            if ($Card.Summary) { $null=$panel.Children.Add((New-SelectableTextBox -Text $Card.Summary -FontSize 12)) }
+            $row=New-DetailExpander -CardKey $Card.Key -HeaderText 'Full tool details' -DetailText $Card.DetailJson -DefaultExpanded $false
+            $null=$panel.Children.Add($row)
+            $null=$script:CardsPanel.Children.Add($panel)
         }
         'subagent' {
             $detail = "$($Card.Text)`n`n$($Card.DetailJson)"
@@ -1068,98 +1245,8 @@ function Add-TranscriptCard {
     }
 }
 
-function Update-View {
-    param(
-        [switch]$Force,
-        [double]$RestoreOffset = [double]::NaN
-    )
-
-    if ($script:IsClosing) { return }
-
-    $sigM = Get-FileSignature $script:ManifestPath
-    $sigP = Get-FileSignature $script:PromptPath
-    $sigE = Get-FileSignature $script:EventsPath
-    $sigS = Get-FileSignature $script:StderrPath
-
-    $anySigChanged = $Force -or
-        ($sigM -ne $script:LastFileSigs.Manifest) -or
-        ($sigP -ne $script:LastFileSigs.Prompt) -or
-        ($sigE -ne $script:LastFileSigs.Events) -or
-        ($sigS -ne $script:LastFileSigs.Stderr) -or
-        ($sigM -eq 'transient') -or ($sigP -eq 'transient') -or
-        ($sigE -eq 'transient') -or ($sigS -eq 'transient')
-
-    if (-not $anySigChanged) {
-        if ($script:EffectiveStatus -eq 'running') {
-            $newEff = Get-EffectiveRunStatus -Manifest $script:CurrentManifest
-            if ($newEff -ne $script:EffectiveStatus) {
-                Update-StatusHeader -Manifest $script:CurrentManifest -PromptText $script:LastRaw.Prompt -FallbackConvId '' -FallbackModel '' -CardCount $script:RenderedCardCount -ParseWarnings 0 -HasPartialTail $false
-                Refresh-SidebarRuns
-            }
-        }
-        return
-    }
-
-    $mRead = Read-Utf8Shared $script:ManifestPath $script:LastRaw.Manifest
-    $pRead = Read-Utf8Shared $script:PromptPath $script:LastRaw.Prompt
-    $eRead = Read-Utf8Shared $script:EventsPath $script:LastRaw.Events
-    $sRead = Read-Utf8Shared $script:StderrPath $script:LastRaw.Stderr
-
-    $script:LastFileSigs.Manifest = $sigM
-    $script:LastFileSigs.Prompt = $sigP
-    $script:LastFileSigs.Events = $sigE
-    $script:LastFileSigs.Stderr = $sigS
-
-    $script:LastRaw.Manifest = $mRead.Text
-    $script:LastRaw.Prompt = $pRead.Text
-    $script:LastRaw.Events = $eRead.Text
-    $script:LastRaw.Stderr = $sRead.Text
-
-    $contentSig = "$($mRead.Exists)|$($mRead.Text)`0$($pRead.Exists)|$($pRead.Text)`0$($eRead.Exists)|$($eRead.Text)`0$($sRead.Exists)|$($sRead.Text)"
-    if (-not $Force -and $contentSig -eq $script:LastRenderedSignature) {
-        return
-    }
-    $script:LastRenderedSignature = $contentSig
-
-    $manifestObj = $null
-    if ($mRead.Exists -and -not [string]::IsNullOrWhiteSpace($mRead.Text)) {
-        try {
-            $manifestObj = $mRead.Text | ConvertFrom-Json
-        } catch {
-            $manifestObj = $null
-        }
-    }
-    $script:CurrentManifest = $manifestObj
-
-    $events = New-Object System.Collections.Generic.List[object]
-    $parseWarnings = 0
-    $hasPartialTail = $false
-
-    if ($eRead.Exists -and -not [string]::IsNullOrEmpty($eRead.Text)) {
-        $lines = $eRead.Text -split "`r?`n"
-        $lastNonEmpty = -1
-        for ($i = $lines.Length - 1; $i -ge 0; $i--) {
-            if (-not [string]::IsNullOrWhiteSpace($lines[$i])) {
-                $lastNonEmpty = $i
-                break
-            }
-        }
-        for ($i = 0; $i -lt $lines.Length; $i++) {
-            $line = $lines[$i]
-            if ([string]::IsNullOrWhiteSpace($line)) { continue }
-            try {
-                $evObj = $line | ConvertFrom-Json
-                if ($null -ne $evObj) { $events.Add($evObj) }
-            } catch {
-                if ($i -eq $lastNonEmpty) {
-                    $hasPartialTail = $true
-                } else {
-                    $parseWarnings++
-                }
-            }
-        }
-    }
-
+function Convert-RunCards {
+    param($manifestObj, $pRead, $events, $sRead)
     $cards = New-Object System.Collections.Generic.List[object]
 
     if ($pRead.Exists) {
@@ -1173,6 +1260,7 @@ function Update-View {
     }
 
     $responseByKey = @{}
+    $toolByKey = @{}
     $initConvId = ''
     $initModel = ''
     $hasResultCard = $false
@@ -1304,16 +1392,26 @@ function Update-View {
                 if (-not $errText -and $null -ne $toolErr) { $errText = ConvertTo-JsonSafe $toolErr }
 
                 $detailObj = if ($null -ne $info) { $info } else { $step }
-                $cards.Add(@{
-                    Kind = 'tool'
-                    Key = "tool:$idx"
-                    ToolName = $toolName
-                    Label = "Tool: $toolName"
-                    Badge = $stepState
-                    HasError = $hasErr
-                    Summary = if ($errText) { "Error: $errText" } else { '' }
-                    DetailJson = (ConvertTo-JsonSafe $detailObj)
-                })
+                $toolIndex = Get-Prop $step 'step_index'
+                $toolKey = if ($null -ne $toolIndex) { "tool:$toolIndex" } else { "tool:event:$idx" }
+                if (-not $toolByKey.ContainsKey($toolKey)) {
+                    $toolCard = @{ Kind='tool'; Key=$toolKey; History=(New-Object 'System.Collections.Generic.List[object]') }
+                    $toolByKey[$toolKey] = $toolCard
+                    $cards.Add($toolCard)
+                }
+                $toolCard = $toolByKey[$toolKey]
+                $toolCard.History.Add($step)
+                $toolCard.ToolName = $toolName
+                $toolCard.Label = "Tool: $toolName"
+                $toolCard.Badge = $stepState
+                $toolCard.HasError = $hasErr
+                $toolCard.Summary = if ($errText) { "Error: $errText" } else { '' }
+                $toolCard.DetailJson = ConvertTo-JsonSafe ($toolCard.History.ToArray())
+                $presentation = Get-ToolPresentation $toolCard.History
+                $toolCard.Command = $presentation.Command
+                $toolCard.Duration = $presentation.Duration
+                $toolCard.Summary = $presentation.Summary
+                $toolCard.HasError = $hasErr -or [bool]$presentation.Error
             } elseif ($stepType -eq 'user_input') {
                 $handled = $true
                 $uText = Get-Prop $step 'text_delta'
@@ -1435,33 +1533,133 @@ function Update-View {
         })
     }
 
-    $savedOffset = if (-not [double]::IsNaN($RestoreOffset)) { $RestoreOffset } else { [double]$script:TranscriptScroll.VerticalOffset }
+    return ,$cards.ToArray()
+}
 
-    $script:CardsPanel.Children.Clear()
-    foreach ($c in $cards) {
-        Add-TranscriptCard -Card $c
+function Update-ActivityStatus {
+    $m = $script:CurrentManifest
+    $running = $script:EffectiveStatus -eq 'running'
+    $script:StopButton.IsEnabled = $running -and (Get-Prop $m 'supportsCancel') -and -not (Test-Path -LiteralPath (Join-Path $script:RunDirPath 'cancel-request.json'))
+    $startTime = [DateTimeOffset]::MinValue
+    $lastTime = [DateTimeOffset]::MinValue
+    $parts = New-Object 'System.Collections.Generic.List[string]'
+    if ([DateTimeOffset]::TryParse([string](Get-Prop $m 'startedAt'),[ref]$startTime)) {
+        $endTime = [DateTimeOffset]::UtcNow
+        $ended = [string](Get-Prop $m 'endedAt')
+        if ($ended) { $null = [DateTimeOffset]::TryParse($ended,[ref]$endTime) }
+        $parts.Add(('Elapsed {0:mm\:ss}' -f ($endTime-$startTime)))
     }
+    if ($running) {
+        $last = [string](Get-Prop $m 'lastActivityAt')
+        if (-not $last) { $last=[string](Get-Prop $m 'startedAt') }
+        if ([DateTimeOffset]::TryParse($last,[ref]$lastTime)) {
+            $idle = [int]([DateTimeOffset]::UtcNow-$lastTime).TotalSeconds
+            $parts.Add("Last activity ${idle}s ago")
+            if ($idle -ge 30) { $parts.Add('Waiting for new events') }
+        }
+        $tool = [string](Get-Prop $m 'currentTool')
+        if ($tool) { $parts.Add("Tool: $tool") }
+        if (Test-Path -LiteralPath (Join-Path $script:RunDirPath 'cancel-request.json')) { $parts.Add('Stopping local process...') }
+    }
+    if ($script:EffectiveStatus -eq 'cancelled') { $parts.Add('Stopped locally; remote cancellation unverified') }
+    $script:ActivityText.Text = $parts -join ' | '
+}
 
-    $script:RenderedCardCount = $cards.Count
-    Update-StatusHeader -Manifest $manifestObj -PromptText $pRead.Text -FallbackConvId $initConvId -FallbackModel $initModel -CardCount $cards.Count -ParseWarnings $parseWarnings -HasPartialTail $hasPartialTail
-    Refresh-SidebarRuns
-
-    $script:TranscriptScroll.UpdateLayout()
-    if ($script:FollowCheck.IsChecked -eq $true -and [double]::IsNaN($RestoreOffset)) {
-        $script:TranscriptScroll.ScrollToEnd()
-    } else {
-        $script:TranscriptScroll.ScrollToVerticalOffset($savedOffset)
+function Update-View {
+    param([switch]$Force, [double]$RestoreOffset = [double]::NaN)
+    if ($script:IsClosing) { return }
+    $runs = Get-ConversationRuns -CurrentRunDir $script:RunDirPath
+    if ($runs.Count -gt 0 -and $runs[-1].RunDir -ne $script:RunDirPath) {
+        Switch-RunDirectory -NewRunDir $runs[-1].RunDir
+        return
+    }
+    $allCards = New-Object 'System.Collections.Generic.List[object]'
+    $warnings = 0
+    $partial = $false
+    foreach ($run in $runs) {
+        $dir = $run.RunDir
+        $mp = Join-Path $dir 'manifest.json'
+        $pp = Join-Path $dir 'prompt.txt'
+        $ep = Join-Path $dir 'events.ndjson'
+        $sp = Join-Path $dir 'stderr.log'
+        $signature = "$(Get-FileSignature $mp)|$(Get-FileSignature $pp)|$(Get-FileSignature $ep)|$(Get-FileSignature $sp)"
+        $cached = $script:RunProjectionCache[$dir]
+        if ($null -eq $cached -or $cached.Signature -ne $signature) {
+            $m = Read-ManifestSafe $mp
+            if ($null -eq $m -and $null -ne $cached) { $m = $cached.Manifest; $signature = '' }
+            $prompt = Read-Utf8Shared $pp
+            $stream = Read-EventStream -Path $ep -Cache $script:StreamCache -Complete ((Get-Prop $m 'status') -ne 'running')
+            if ($stream.Transient) { $signature = '' }
+            $stderr = Read-Utf8Shared $sp
+            $cards = Convert-RunCards -manifestObj $m -pRead $prompt -events $stream.Events -sRead $stderr
+            foreach ($card in $cards) {
+                $card.Key = $dir + '|' + $card.Key
+                $card.Fingerprint = ConvertTo-JsonSafe $card
+            }
+            $cached = @{ Signature=$signature; Manifest=$m; Prompt=$prompt.Text; Cards=$cards; Warnings=$stream.Warnings; Partial=($stream.Pending.Length -gt 0) }
+            $script:RunProjectionCache[$dir] = $cached
+        }
+        $warnings += $cached.Warnings
+        $partial = $partial -or $cached.Partial
+        foreach ($card in $cached.Cards) { $allCards.Add($card) }
+    }
+    $current = $script:RunProjectionCache[$script:RunDirPath]
+    if ($null -eq $current) { return }
+    $script:CurrentManifest = $current.Manifest
+    $script:LastRaw.Prompt = $current.Prompt
+    $savedOffset = if (-not [double]::IsNaN($RestoreOffset)) { $RestoreOffset } else { [double]$script:TranscriptScroll.VerticalOffset }
+    $wanted = @{}
+    $index = 0
+    $changed = $false
+    foreach ($card in $allCards) {
+        $key = $card.Key
+        $wanted[$key] = $true
+        $fingerprint = $card.Fingerprint
+        $cachedVisual = $script:CardVisualCache[$key]
+        if ($null -eq $cachedVisual -or $cachedVisual.Fingerprint -cne $fingerprint) {
+            if ($null -ne $cachedVisual) { $script:CardsPanel.Children.Remove($cachedVisual.Element) }
+            Add-TranscriptCard -Card $card
+            $element = $script:CardsPanel.Children[$script:CardsPanel.Children.Count-1]
+            $cachedVisual = @{ Element=$element; Fingerprint=$fingerprint }
+            $script:CardVisualCache[$key] = $cachedVisual
+            $changed = $true
+        }
+        $element = $cachedVisual.Element
+        if ($script:CardsPanel.Children.IndexOf($element) -ne $index) {
+            $script:CardsPanel.Children.Remove($element)
+            $script:CardsPanel.Children.Insert($index,$element)
+            $changed = $true
+        }
+        $index++
+    }
+    foreach ($key in @($script:CardVisualCache.Keys)) {
+        if (-not $wanted.ContainsKey($key)) {
+            $script:CardsPanel.Children.Remove($script:CardVisualCache[$key].Element)
+            $script:CardVisualCache.Remove($key)
+            $changed = $true
+        }
+    }
+    $script:RenderedCardCount = $allCards.Count
+    Update-StatusHeader -Manifest $current.Manifest -PromptText $current.Prompt -FallbackConvId '' -FallbackModel '' -CardCount $allCards.Count -ParseWarnings $warnings -HasPartialTail $partial
+    $script:SummaryText.Text = "$($runs.Count) turns | " + $script:SummaryText.Text
+    Update-ActivityStatus
+    if ($changed -or -not [double]::IsNaN($RestoreOffset)) {
+        $script:TranscriptScroll.UpdateLayout()
+        if ($script:FollowCheck.IsChecked -eq $true -and [double]::IsNaN($RestoreOffset)) { $script:TranscriptScroll.ScrollToEnd() }
+        else { $script:TranscriptScroll.ScrollToVerticalOffset($savedOffset) }
     }
 }
 
 function Switch-RunDirectory {
     param([Parameter(Mandatory = $true)][string]$NewRunDir)
     if ([string]::IsNullOrWhiteSpace($NewRunDir) -or -not [System.IO.Directory]::Exists($NewRunDir)) { return }
-    $resolved = (Resolve-Path -LiteralPath $NewRunDir).ProviderPath
+    $resolved = (Get-Item -LiteralPath $NewRunDir).FullName
     $currentNorm = Normalize-WorkspacePath $script:RunDirPath
     $nextNorm = Normalize-WorkspacePath $resolved
     if ($currentNorm -eq $nextNorm) { return }
 
+    Save-CurrentDraft
+    $script:KnownRunDirs[$resolved]=$true
     $script:ScrollOffsetByRun[$currentNorm] = [double]$script:TranscriptScroll.VerticalOffset
 
     $script:RunDirPath = $resolved
@@ -1484,7 +1682,9 @@ function Switch-RunDirectory {
         0.0
     }
     Update-View -Force -RestoreOffset $restore
+    Load-CurrentDraft
     Refresh-SidebarRuns -Force
+    Publish-WorkbenchState
 }
 
 function Poll-PendingLaunch {
@@ -1502,8 +1702,8 @@ function Poll-PendingLaunch {
         $newRunDir = $launch.NewRunDir
         $script:PendingLaunch = $null
         $script:ComposerFeedbackOverride = $null
+        Complete-SubmittedDraft $launch
         if ((Normalize-WorkspacePath $script:RunDirPath) -eq (Normalize-WorkspacePath $sourceDir)) {
-            $script:ComposerInput.Text = ''
             Switch-RunDirectory -NewRunDir $newRunDir
         } else {
             Refresh-SidebarRuns -Force
@@ -1523,9 +1723,9 @@ function Poll-PendingLaunch {
                 $newRunDir = $launch.NewRunDir
                 $script:PendingLaunch = $null
                 $script:ComposerFeedbackOverride = $null
+                Complete-SubmittedDraft $launch
                 if ((Normalize-WorkspacePath $script:RunDirPath) -eq (Normalize-WorkspacePath $sourceDir)) {
-                    $script:ComposerInput.Text = ''
-                    Switch-RunDirectory -NewRunDir $newRunDir
+                            Switch-RunDirectory -NewRunDir $newRunDir
                 } else {
                     Refresh-SidebarRuns -Force
                     Update-ComposerState
@@ -1540,7 +1740,9 @@ function Poll-PendingLaunch {
         $outRead = Read-Utf8Shared -Path $launch.StdoutLogPath -FallbackText ''
         $detail = Extract-CliFailureDetail -StderrText $errRead.Text -StdoutText $outRead.Text -ExitCode $exitCode
         $script:PendingLaunch = $null
-        $script:ComposerInput.Text = $launch.OriginalText
+        $script:DraftMemory[$launch.DraftKey] = $launch.OriginalText
+        if ($script:PersistDrafts) { Write-WorkbenchDraft $script:WorkbenchRoot $launch.DraftKey $launch.OriginalText }
+        if ($script:DraftKey -eq $launch.DraftKey) { $script:ComposerInput.Text = $launch.OriginalText }
         $script:ComposerFeedbackOverride = "Launch failed: $detail Logs: $($launch.StderrLogPath)"
         Update-ComposerState
     }
@@ -1622,7 +1824,9 @@ function Invoke-ComposerSend {
     }
 
     $script:ComposerFeedbackOverride = $null
+    Save-CurrentDraft
     $script:PendingLaunch = @{
+        DraftKey        = $script:DraftKey
         Process         = $proc
         SourceRunDir    = $script:RunDirPath
         NewRunDir       = $paths.NewRunDir
@@ -1792,7 +1996,7 @@ function Invoke-InternalUiTests {
     # Verify sidebar selection and cache switch when sibling fixture dirs exist
     $switchedCount = 0
     $origDir = $script:RunDirPath
-    $otherRun = $script:DiscoveredRuns | Where-Object { (Normalize-WorkspacePath $_.RunDir) -ne (Normalize-WorkspacePath $origDir) } | Select-Object -First 1
+    $otherRun = $script:DiscoveredRuns | Where-Object { (Normalize-WorkspacePath $_.RunDir) -ne (Normalize-WorkspacePath $origDir) -and $_.ConversationId -ne (Get-Prop $script:CurrentManifest 'conversationId') } | Select-Object -First 1
     if ($null -ne $otherRun) {
         Switch-RunDirectory -NewRunDir $otherRun.RunDir
         if ((Normalize-WorkspacePath $script:RunDirPath) -ne (Normalize-WorkspacePath $otherRun.RunDir)) {
@@ -1816,6 +2020,18 @@ function Invoke-InternalUiTests {
 
     $script:UiTestSummary = "controls=$($namedControls.Count), runs=$($script:DiscoveredRuns.Count), switched=$switchedCount"
 }
+
+$script:DraftTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:DraftTimer.Interval=[TimeSpan]::FromMilliseconds(400)
+$script:DraftTimer.Add_Tick({
+    $script:DraftTimer.Stop()
+    try { Save-CurrentDraft } catch { $script:ActivityText.Text="Draft save failed: $($_.Exception.Message)" }
+})
+$script:WorkbenchTimer = New-Object System.Windows.Threading.DispatcherTimer
+$script:WorkbenchTimer.Interval=[TimeSpan]::FromMilliseconds(350)
+$script:WorkbenchTimer.Add_Tick({
+    try { Receive-WorkbenchRequests } catch { $script:ActivityText.Text="Window routing failed: $($_.Exception.Message)" }
+})
 
 $script:PollTimer = New-Object System.Windows.Threading.DispatcherTimer
 $script:PollTimer.Interval = [TimeSpan]::FromMilliseconds(800)
@@ -1900,6 +2116,21 @@ $script:ComposerInput.Add_PreviewKeyDown({
     }
 })
 
+$script:StopButton.Add_Click({
+    try {
+        $m = Read-ManifestSafe $script:ManifestPath
+        if ($null -eq $m) { $m = $script:CurrentManifest }
+        if ((Get-Prop $m 'status') -ne 'running' -or -not (Get-Prop $m 'supportsCancel')) { throw 'This run is no longer running or does not support Stop.' }
+        if (-not (Test-ProcessAliveSafe (Get-Prop $m 'controllerPid'))) { throw 'The run controller is no longer active.' }
+        $request = @{ runId=(Get-Prop $m 'runId'); controlToken=(Get-Prop $m 'controlToken') } | ConvertTo-Json
+        $target = Join-Path $script:RunDirPath 'cancel-request.json'
+        $temp = $target + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
+        Write-Utf8NoBom -Path $temp -Text $request
+        Move-Item -LiteralPath $temp -Destination $target -Force
+        Update-ActivityStatus
+    } catch { $script:ActivityText.Text = "Stop failed: $($_.Exception.Message)" }
+})
+
 $script:SendButton.Add_Click({
     Invoke-ComposerSend
 })
@@ -1916,8 +2147,11 @@ $script:Window.Dispatcher.Add_UnhandledException({
 $script:Window.Add_Loaded({
     try {
         Update-View -Force
+        Load-CurrentDraft
         Refresh-SidebarRuns -Force
         Update-ComposerState
+        Publish-WorkbenchState
+        $script:WorkbenchTimer.Start()
         $script:Window.UpdateLayout()
         $script:PollTimer.Start()
         if ($null -ne $script:SmokeTimer) {
@@ -1932,6 +2166,14 @@ $script:Window.Add_Loaded({
 })
 
 $script:Window.Add_Closing({
+    param($sender,$e)
+    try { Save-CurrentDraft } catch {
+        $e.Cancel=$true
+        $script:ActivityText.Text="Draft could not be saved. Copy your text before closing: $($_.Exception.Message)"
+        return
+    }
+    $script:DraftTimer.Stop()
+    $script:WorkbenchTimer.Stop()
     $script:IsClosing = $true
     $script:PollTimer.Stop()
     if ($null -ne $script:SmokeTimer) { $script:SmokeTimer.Stop() }
@@ -1942,7 +2184,10 @@ $script:Window.Add_Closing({
     }
 })
 
-$null = $script:Window.ShowDialog()
+try { $null = $script:Window.ShowDialog() }
+finally {
+    if ($null -ne $script:InstanceMutex) { $script:InstanceMutex.ReleaseMutex(); $script:InstanceMutex.Dispose() }
+}
 
 if ($null -ne $script:RenderError) {
     try {

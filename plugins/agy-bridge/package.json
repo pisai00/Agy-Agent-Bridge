@@ -1,0 +1,11 @@
+{
+  "name": "agy-bridge",
+  "version": "0.1.0",
+  "description": "Run, resume, and inspect Antigravity CLI sessions from a coding coordinator.",
+  "type": "module",
+  "scripts": { "test": "node --test", "build:plugin": "node scripts/build-plugin.mjs", "check:plugin": "node scripts/check-plugin.mjs" },
+  "engines": { "node": ">=20" },
+  "bin": { "agy-bridge": "./bin/agy-bridge.mjs" },
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/pisai00/Agy-Agent-Bridge.git" }
+}

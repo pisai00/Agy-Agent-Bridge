@@ -1,6 +1,38 @@
 # Session discovery, composer eligibility, and safe CLI launch helpers for viewer.ps1.
 # Compatible with Windows PowerShell 5.1 (pure ASCII).
 
+function Move-RunToDeleted {
+    param([string]$RunDir, [string]$AllowedParent)
+    $target = [IO.Path]::GetFullPath($RunDir).TrimEnd('\', '/')
+    $parent = [IO.Path]::GetFullPath($AllowedParent).TrimEnd('\', '/')
+    if ((Normalize-WorkspacePath ([IO.Path]::GetDirectoryName($target))) -ne (Normalize-WorkspacePath $parent)) {
+        throw 'Only a direct sibling run can be deleted.'
+    }
+    # Reject redirected paths before moving any directory.
+    $probe = Get-Item -LiteralPath $target -Force -ErrorAction Stop
+    while ($null -ne $probe) {
+        if ($probe.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Cannot delete a run through a linked directory.' }
+        $probe = $probe.Parent
+    }
+    $manifest = Read-ManifestSafe (Join-Path $target 'manifest.json')
+    $status = Get-EffectiveRunStatus $manifest
+    if ((Get-Prop $manifest 'status') -eq 'running' -and ((Test-ProcessAliveSafe (Get-Prop $manifest 'pid')) -or (Test-ProcessAliveSafe (Get-Prop $manifest 'controllerPid')))) {
+        throw 'The run still has a live process and cannot be deleted.'
+    }
+    if ($null -eq $manifest -or $status -notin @('process_completed','process_failed','agent_failed','failed','timed_out','timeout','incomplete','interrupted','cancelled')) {
+        throw 'Only a stopped run with a readable manifest can be deleted.'
+    }
+    $trash = Join-Path $parent '.deleted-runs'
+    if (Test-Path -LiteralPath $trash) {
+        $item = Get-Item -LiteralPath $trash -Force
+        if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid deleted-runs directory.' }
+    } else { $null = [IO.Directory]::CreateDirectory($trash) }
+    $destination = Join-Path $trash (([IO.Path]::GetFileName($target)) + '-' + [Guid]::NewGuid().ToString('N'))
+    if (-not ([IO.Path]::GetFullPath($destination)).StartsWith($trash + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid deletion destination.' }
+    Move-Item -LiteralPath $target -Destination $destination -ErrorAction Stop
+    return $destination
+}
+
 function Get-Prop {
     param($Obj, [string]$Name)
     if ($null -eq $Obj) { return $null }
@@ -120,6 +152,7 @@ function Get-EffectiveRunStatus {
     $rawStatus = [string](Get-Prop $Manifest 'status')
     if ([string]::IsNullOrWhiteSpace($rawStatus)) { $rawStatus = 'unknown' }
     if ($rawStatus -eq 'running') {
+        if ((Get-Prop $Manifest 'supportsCancel') -and -not (Test-ProcessAliveSafe (Get-Prop $Manifest 'controllerPid'))) { return 'interrupted' }
         $pidVal = Get-Prop $Manifest 'pid'
         if ($null -ne $pidVal -and -not (Test-ProcessAliveSafe $pidVal)) {
             return 'interrupted'
@@ -134,6 +167,7 @@ function Normalize-WorkspacePath {
     try {
         $trimmed = $PathValue.Trim()
         $full = [System.IO.Path]::GetFullPath($trimmed)
+        if (Test-Path -LiteralPath $full) { $full = (Get-Item -LiteralPath $full -Force).FullName }
         if ($full.Length -gt 3) {
             $full = $full.TrimEnd('\', '/')
         }

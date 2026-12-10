@@ -182,7 +182,14 @@ function renderEvent(event, manifest, { showResponse = true } = {}) {
 function writeManifest(runDir, manifest) {
   const temp = path.join(runDir, `.manifest.${process.pid}.tmp`);
   fs.writeFileSync(temp, JSON.stringify(manifest, null, 2), 'utf8');
-  fs.renameSync(temp, path.join(runDir, 'manifest.json'));
+  for (let attempt = 0; ; attempt++) {
+    try { fs.renameSync(temp, path.join(runDir, 'manifest.json')); break; }
+    catch (error) {
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || attempt >= 39) throw error;
+      // Windows readers/scanners can briefly hold a handle without delete sharing.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
 }
 
 function emitEvent(line, files, manifest) {
@@ -195,7 +202,12 @@ function emitEvent(line, files, manifest) {
   }
   files.events.write(`${JSON.stringify(event)}\n`);
   renderEvent(event, manifest);
-  if (event?.event === 'init' || event?.event === 'result') writeManifest(manifest.runDir, manifest);
+  if (['init', 'step_update', 'result'].includes(event?.event)) {
+    manifest.lastActivityAt = new Date().toISOString();
+    const step = event.step_update;
+    if (step?.step_type === 'tool') manifest.currentTool = step.state === 'ACTIVE' ? (step.tool_info?.name || step.tool_name || 'tool') : null;
+  }
+  writeManifest(manifest.runDir, manifest);
 }
 
 async function execute(flags, mode) {
@@ -227,6 +239,9 @@ async function execute(flags, mode) {
   const startedAt = new Date().toISOString();
   const manifest = {
     version: 1,
+    controllerPid: process.pid,
+    controlToken: crypto.randomUUID(),
+    supportsCancel: true,
     runId,
     mode,
     status: 'running',
@@ -261,6 +276,8 @@ async function execute(flags, mode) {
   return new Promise((resolve) => {
     let settled = false;
     let timedOut = false;
+    let cancelled = false;
+    let cancelForceTimer = null;
     let buffer = '';
     let timer = null;
     const timeout = v['--timeout'] ? durationMs(v['--timeout']) : null;
@@ -273,6 +290,24 @@ async function execute(flags, mode) {
     });
     manifest.pid = child.pid || null;
     writeManifest(runDir, manifest);
+    const cancelTimer = setInterval(() => {
+      if (settled || cancelled) return;
+      let request;
+      try { request = JSON.parse(fs.readFileSync(path.join(runDir, 'cancel-request.json'), 'utf8')); } catch { return; }
+      if (request.runId !== runId || request.controlToken !== manifest.controlToken) return;
+      cancelled = true;
+      manifest.cancelRequestedAt = new Date().toISOString();
+      manifest.remoteCancelVerified = false;
+      writeManifest(runDir, manifest);
+      // Only the controller signals its own live child, never a PID supplied by the UI.
+      if (process.platform === 'win32') {
+        const killer = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+        killer.on('error', () => child.kill());
+        killer.on('close', code => { if (code !== 0 && !settled) child.kill(); });
+      } else child.kill('SIGTERM');
+      cancelForceTimer = setTimeout(() => { if (!settled) child.kill('SIGKILL'); }, 5000);
+      cancelForceTimer.unref();
+    }, 250);
     if (timeout) {
       timer = setTimeout(() => {
         timedOut = true;
@@ -309,13 +344,16 @@ async function execute(flags, mode) {
       if (timer) clearTimeout(timer);
       if (buffer.trim()) emitEvent(buffer.trim(), files, manifest);
       const resultStatus = manifest.result?.status;
-      const status = timedOut ? 'timed_out' : exitCode !== 0 ? 'process_failed' : resultStatus === 'SUCCESS' ? 'process_completed' : resultStatus ? 'agent_failed' : 'incomplete';
+      const status = cancelled ? 'cancelled' : timedOut ? 'timed_out' : exitCode !== 0 ? 'process_failed' : resultStatus === 'SUCCESS' ? 'process_completed' : resultStatus ? 'agent_failed' : 'incomplete';
       finalize(status, exitCode, signal);
     });
 
     function finalize(status, exitCode, signal) {
+      clearInterval(cancelTimer);
+      if (cancelForceTimer) clearTimeout(cancelForceTimer);
       const endedAt = new Date().toISOString();
       Object.assign(manifest, {
+        currentTool: null,
         endedAt,
         durationMs: Date.parse(endedAt) - Date.parse(startedAt),
         exitCode,
@@ -403,7 +441,7 @@ async function openWindow(runDir) {
     child.once('error', reject);
     child.once('close', code => code === 0 ? resolve(output.trim()) : reject(new Error(`Viewer launcher failed (${code}): ${errors}`)));
   });
-  console.log(`[viewer] Started native window process ${pidText}; diagnostics: ${path.join(runDir, 'viewer.log')}`);
+  console.log(`[viewer] Requested AGY Workbench (launcher ${pidText}); reuses an existing window when available. Diagnostics: ${path.join(runDir, 'viewer.log')}`);
 }
 
 function view(flags) {
@@ -464,7 +502,7 @@ async function watch(flags) {
     await new Promise((resolve) => setTimeout(resolve, 300));
     readNew();
     manifest = readJson(path.join(runDir, 'manifest.json'), 'manifest');
-    end = manifest.status !== 'running' || !processIsAlive(manifest.pid);
+    end = manifest.status !== 'running' || !processIsAlive(manifest.pid) || (manifest.supportsCancel && !processIsAlive(manifest.controllerPid));
   }
   if (pending.trim()) {
     try { printEvent(JSON.parse(pending)); } catch (_) {}
@@ -473,16 +511,27 @@ async function watch(flags) {
   process.stdout.write(`\n[run ${finalStatus}]\n`);
 }
 
+function cancel(flags) {
+  const runDir = absoluteDirectory(required(flags, '--run-dir'), '--run-dir');
+  const m = readJson(path.join(runDir, 'manifest.json'), 'manifest');
+  if (m.status !== 'running' || !m.supportsCancel || !processIsAlive(m.controllerPid)) throw new Error('This run has no active cancellable controller.');
+  const target = path.join(runDir, 'cancel-request.json');
+  const temp = `${target}.${process.pid}.tmp`;
+  fs.writeFileSync(temp, JSON.stringify({ runId: m.runId, controlToken: m.controlToken }));
+  fs.renameSync(temp, target);
+  console.log(JSON.stringify({ status: 'cancel_requested', runDir, remoteCancelVerified: false }));
+}
+
 function status(flags) {
   const runDir = absoluteDirectory(required(flags, '--run-dir'), '--run-dir');
   const manifest = readJson(path.join(runDir, 'manifest.json'), 'manifest');
-  const live = manifest.status === 'running' && processIsAlive(manifest.pid);
+  const live = manifest.status === 'running' && processIsAlive(manifest.pid) && (!manifest.supportsCancel || processIsAlive(manifest.controllerPid));
   const effectiveStatus = manifest.status === 'running' && !live ? 'interrupted' : manifest.status;
   console.log(JSON.stringify({ ...manifest, status: effectiveStatus, isProcessRunning: live }, null, 2));
 }
 
 function help() {
-  console.log(`AGY Bridge — let a coordinator call and inspect Antigravity CLI\n\nCommands:\n  setup       Install runtime and optional coordinator skills locally\n  doctor      Diagnose prerequisites; --live verifies an AGY response\n  run         Start one AGY headless turn and save its event stream\n  resume      Continue an AGY conversation by ID or from a prior run\n  status      Read run status and check whether its process is alive\n  watch       Read a transcript; add --follow to follow a live run\n  transcript  Print the saved conversation in readable form\n  view        Open a native Windows window (HTML export elsewhere)\n\nRun/resume options:\n  --cwd <dir>                 Project directory (default: current directory)\n  --prompt <text>             Pass the coordinator's prompt unchanged\n  --prompt-file <file>        Read the coordinator's prompt from a file\n  --run-dir <new-dir>         Choose a new run directory (default: .agy-runs/<run-id>)\n  --model <id> --agent <id> --effort <level> --mode <mode>\n  --conversation <id>         Resume this AGY conversation ID\n  --from-run <dir>            Resume the conversation recorded in a previous run\n  --timeout <duration>        Stop the local process after 30s, 5m, or 1h\n  --print-timeout <duration>  Pass AGY's own print timeout\n  --agy <path>                AGY executable (default: agy)\n\nSetup/diagnostic options:\n  --install-dir <dir>         Runtime destination (default: ~/.agy-bridge/install)\n  --skills-dir <dir>          Host skill root for installing both bridge skills\n  --live                      Make a real diagnostic AGY request (doctor)\n\nInspection options:\n  --run-dir <dir>             Run directory created by run/resume\n  --no-window                 Disable automatic Windows viewer for run/resume\n  --html                      Export HTML instead of opening a window (view)\n  --follow                    Continue watching while a run is active\n\nThe bridge does not generate or rewrite task prompts. It stores prompts and AGY event logs locally; treat run directories as sensitive.`);
+  console.log(`AGY Bridge — let a coordinator call and inspect Antigravity CLI\n\nCommands:\n  setup       Install runtime and optional coordinator skills locally\n  doctor      Diagnose prerequisites; --live verifies an AGY response\n  run         Start one AGY headless turn and save its event stream\n  resume      Continue an AGY conversation by ID or from a prior run\n  status      Read run status and check whether its process is alive\n  cancel      Request local cancellation; retain evidence\n  watch       Read a transcript; add --follow to follow a live run\n  transcript  Print the saved conversation in readable form\n  view        Open a native Windows window (HTML export elsewhere)\n\nRun/resume options:\n  --cwd <dir>                 Project directory (default: current directory)\n  --prompt <text>             Pass the coordinator's prompt unchanged\n  --prompt-file <file>        Read the coordinator's prompt from a file\n  --run-dir <new-dir>         Choose a new run directory (default: .agy-runs/<run-id>)\n  --model <id> --agent <id> --effort <level> --mode <mode>\n  --conversation <id>         Resume this AGY conversation ID\n  --from-run <dir>            Resume the conversation recorded in a previous run\n  --timeout <duration>        Stop the local process after 30s, 5m, or 1h\n  --print-timeout <duration>  Pass AGY's own print timeout\n  --agy <path>                AGY executable (default: agy)\n\nSetup/diagnostic options:\n  --install-dir <dir>         Runtime destination (default: ~/.agy-bridge/install)\n  --skills-dir <dir>          Host skill root for installing both bridge skills\n  --live                      Make a real diagnostic AGY request (doctor)\n\nInspection options:\n  --run-dir <dir>             Run directory created by run/resume\n  --no-window                 Disable automatic Windows viewer for run/resume\n  --html                      Export HTML instead of opening a window (view)\n  --follow                    Continue watching while a run is active\n\nThe bridge does not generate or rewrite task prompts. It stores prompts and AGY event logs locally; treat run directories as sensitive.`);
 }
 
 async function main() {
@@ -504,6 +553,7 @@ async function main() {
     case 'run': return execute(flags, 'run');
     case 'resume': return execute(flags, 'resume');
     case 'status': return status(flags);
+    case 'cancel': return cancel(flags);
     case 'watch': return watch(flags);
     case 'transcript': return printTranscript(flags);
     case 'view': return view(flags);
